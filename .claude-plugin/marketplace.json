@@ -1,0 +1,14 @@
+{
+  "name": "pirate-factory",
+  "owner": {
+    "name": "thule78"
+  },
+  "description": "Local marketplace for the pirate-factory plugin",
+  "plugins": [
+    {
+      "name": "pirate-factory",
+      "source": "./",
+      "description": "Data-first Python software factory with a chief of staff and a learning loop"
+    }
+  ]
+}

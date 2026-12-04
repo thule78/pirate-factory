@@ -1,0 +1,61 @@
+---
+name: verify
+description: Prove a change works on the real thing, not a proxy - acceptance criteria with evidence, the data-audit checks, the one safety fact with a confidence level, and honest numbers for any speed or count claim. Used by the validator; also /verify on any change.
+disable-model-invocation: true
+---
+
+# Verify
+
+"It compiles", "the builder said so" and "tests are green" are proxies. Look at the real thing: run
+the feature, read the actual value, inspect the diff. When a check fails, suspect the observation
+first (wrong env, stale cache, wrong branch), then the code.
+
+## 1. Scope
+`git diff <BASE>...HEAD` and `git log <BASE>..HEAD --oneline` in the worktree. That diff is the
+whole scope. Read the ticket, CLAUDE.md, DATABASE.md items it names.
+
+## 2. Each acceptance criterion
+**met / partly / not met**, with evidence: the code (file:line) and the test or command that proves
+it. Run that test yourself. No proof → at most "partly".
+
+## 3. Run everything
+The `test` and `typecheck` commands from CLAUDE.md `## Factory`, and `python3 tools/check_database.py`.
+Paste failing output, trimmed.
+
+## 4. Data rules (when the diff touches data)
+- Contract: a renamed or missing field is rejected at the edge with a clear error.
+- History: rows are closed and re-inserted, never overwritten; "as of day D" uses **arrival time**.
+- One meaning: the metric is computed in one function only (grep for a second copy).
+- Access: each role gets only its fields; restricted data never reaches logs or error messages.
+
+## 5. The one safety fact
+Ask: what single fact makes this change safe (e.g. "nothing else writes this column")? Push its
+proof as high as is cheap and say where you stopped:
+1 asserted → 2 pointed at file:line → 3 walked the failure path → 4 a script or test against the real
+code shows it → 5 reproduced in the running app. Look past grep: DB columns, JSON shapes, background
+jobs, other services reading the same data.
+
+## 6. Numbers
+For any speed, size or count claim: write the claim first; run at least 5 times, report median and
+range; name what limits it (profile with py-spy or cProfile); check the work actually ran (no
+skipped or cached path); a gap smaller than the run-to-run spread is "no difference".
+
+## Severity
+- **critical**: criterion not met, tests/typecheck/check_database fail, data rule broken, security
+  or data-loss risk. Blocks merge.
+- **important**: met but unproven, missing error case, fragile pattern the next ticket will hit.
+- **minor**: naming, small duplication tooling misses.
+Every finding needs a concrete case: this input → this wrong result. No case, no finding.
+
+## Report (validator's final message, under 50 lines)
+```
+VERDICT: PASS | FAIL        (FAIL if and only if any critical)
+TICKET: <id>
+CRITERIA:
+- <criterion> → met | partly | not met - <file:line, test name>
+CHECKS: test <pass|fail> · typecheck <pass|fail|n/a> · check_database <pass|fail|n/a>
+SAFETY FACT: <fact> - level <1-5> - <proof>
+FINDINGS:
+- critical <file:line> <problem>. <what done looks like>
+MISTAKE KEYS: <short-kebab-key per critical finding, for the ledger>
+```

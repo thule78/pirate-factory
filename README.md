@@ -1,0 +1,100 @@
+# pirate-factory
+
+A Claude Code plugin that runs Python software projects **data first**. You talk to one chief of
+staff. It interviews you (or your customer), gets the data and the design signed off, plans small
+tickets, and runs a staff of agents that build lazily and prove their work. When a mistake happens
+twice, it becomes a rule, ideally one the code enforces.
+
+```
+/pirate-factory:chief "idea"
+  0 setup          CLAUDE.md, tools/check_database.py, .pirate/ state
+  1 grill          rounds of questions + recommended answers, CONTEXT.md   → G1
+  2 data           DATABASE.md: the 4 data-audit questions, customer signs  → G2
+  3 architecture   ARCHITECTURE.md in plain words, customer signs, ADRs     → G3
+  4 plan           spec + thin tickets, each with a reuse scan              → G4
+  5 build          builder (worktree, test-first, lazy) → validator, max 2 fix rounds
+  6 review+learn   two-axis proof-only review, mistakes → rules           → G5 → merge
+```
+
+## The data audit (DATABASE.md)
+
+Every table, document and metric answers four questions, each backed by code that
+`tools/check_database.py` verifies:
+
+| Question | Prevents | Backed by |
+|---|---|---|
+| Who owns it? | a renamed column breaking things downstream | named owner + pydantic contract at the edge |
+| What did it look like on the day? | models that "see the future" | SCD2 history keyed to arrival time |
+| What does it mean, in one definition? | three counts of "active customers" | one metric function |
+| Who is allowed to see it? | leaked private records | classification + access policy with the data |
+
+## The team
+
+| Who | What |
+|---|---|
+| chief (skill, main session) | talks to you, runs gates, briefs staff, keeps `docs/wiki/` memory |
+| builder (Sonnet) | one ticket, test-first, reuse ladder before new code |
+| validator (Opus, read-only) | proves the ticket on the real code; data rules; safety fact |
+| researcher (Sonnet, read-only) | code maps, reuse scans, one review axis, design options |
+| writer (Sonnet) | questionnaires and sign-off summaries for non-technical customers |
+| learner (Opus) | turns a repeated mistake into a proven check |
+
+Every stage skill can also be used alone: `/pirate-factory:debug`, `:review`, `:lazy`,
+`:delusional`, `:verify`, `:learn`, and so on.
+
+## Learning loop
+
+`scripts/mistakes.py add <key> "<what>"` counts mistakes in `docs/mistakes.md` (per project) and
+`~/.pirate-factory/mistakes.md` (all projects). Twice in one project → the learner makes it a rule,
+preferring structure > types > lint > test > a line of text, and proves the check fails on the real
+past mistake. Seen in two projects → a proposed change to the factory itself. CLAUDE.md and AGENTS.md
+are capped at 100 lines by a hook.
+
+## Hooks
+
+> **Heads-up:** plugin hooks run in **every** Claude Code session once the plugin is installed, not
+> only during factory runs. Install with `--scope project` to keep them to one repo.
+
+| Hook | Affects | What it does |
+|---|---|---|
+| `block_secrets` | every session | blocks `git add`/`commit` of .env, keys, credentials |
+| `guard_writes` | every session | blocks a CLAUDE.md or AGENTS.md over 100 lines (checked before Write/Edit and after every Bash command) |
+| `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
+| `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max) |
+
+**Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
+(`"env": {"PIRATE_LINE_CAP": "200"}`). A number changes the cap; `0` turns it off. If your existing
+CLAUDE.md is already longer than 100 lines, the hook reports it after every shell command until you
+shorten it or raise the cap.
+
+## Install (local)
+
+```bash
+claude plugin marketplace add ~/Code/pirate-factory
+claude plugin install pirate-factory@pirate-factory --scope user
+```
+Try without installing: `claude --plugin-dir ~/Code/pirate-factory`.
+
+## Tests
+```bash
+python3 -m unittest discover -s tests
+claude plugin validate .
+```
+
+## Credits
+
+Ideas learned from these MIT-licensed works and rewritten in our own words; no text copied:
+- Lauren Tan (@poteto), pstack: delegation, prove-it-works, blast radius, root causes, attack the
+  premise, encode lessons in structure, and "your prompts should feel a little delusional".
+- Matt Pocock, skills: grilling rounds, questionnaires, domain language, deep modules, specs and
+  tracer-bullet tickets, TDD, diagnosis loop, two-axis review, chief of staff and wiki memory.
+- DietrichGebert, ponytail: the reuse ladder, shortcut comments, never-cut list.
+- Dan McAteer (be-delusional) and JakeSwinford (jstack): order-of-magnitude targets, make it impossible.
+- The four data-audit questions come from the "AI Data Readiness Audit" checklist.
+
+## Known limits
+- `block_secrets` checks against the session's working directory; `cd other && git add .` in one
+  command is checked in the wrong place.
+- Read-only agents still have Bash; "no writes through Bash" is enforced by their prompt.
+- `check_database.py` finds tables by SQLAlchemy `__tablename__` only.
+- Not yet run end to end on a real project.

@@ -1,0 +1,56 @@
+---
+name: architecture
+description: Design the parts of a Python system around the signed-off DATABASE.md, compare two shapes, explain the chosen one to a non-technical customer in ARCHITECTURE.md, and record hard-to-reverse decisions as ADRs. Pirate-factory stage 3; also use to review an existing codebase's shape.
+disable-model-invocation: true
+---
+
+# Architecture
+
+Goal: the fewest parts that serve DATABASE.md, each with one job, explained so the customer can
+say yes.
+
+## Words we use
+- **module**: anything with an interface and an implementation (a function, a class, a package).
+- **interface**: everything a caller must know: signature, rules, errors, order of calls.
+- **deep** module: a lot of behaviour behind a small interface. Aim for deep.
+- **seam**: a place where behaviour can be swapped without editing callers. One implementation is a
+  guess; two make it real.
+- **deletion test**: imagine deleting the module. If the complexity just disappears, it was a
+  pass-through: remove it. If it reappears in every caller, it earns its place.
+
+## 1. Trace
+Read DATABASE.md, CONTEXT.md, `docs/adr/`, and (in an existing repo) the code the change touches. Use
+a `researcher` for wide reads. List: where data **enters** (forms, APIs, imports), where it is
+**stored**, where it **leaves** (pages, exports, other systems), and who acts on it.
+
+## 2. Two shapes
+Sketch two different designs: module names, their interfaces, which DATABASE.md items each owns.
+Pick the one where each piece of data has **one owner**, each task has **one way** to do it, and
+callers need to know the least. For a big or disputed choice, brief 2-3 researchers each with one
+constraint (fewest entry points / most common caller simplest / ports and adapters) and compare.
+
+## 3. Rules for the chosen shape
+- **Edges check, the inside trusts.** Parse raw input into pydantic contracts at the edge (API,
+  import, config, env, DB rows). Inside, no re-validation and no defensive None checks.
+- **Business logic is pure functions**; a thin shell (FastAPI route, job, CLI) calls them.
+- **Illegal states can't be written**: `Literal`/`Enum` instead of free strings, `NewType` for ids,
+  a state machine instead of several booleans that must agree.
+- **Rerunnable**: every job that changes data gives the same end state when run twice or after a
+  crash (read current state, apply the difference, write via temp + rename or a transaction).
+- **Dependencies by kind** decide testing: in-process → test directly; Postgres → a real test
+  database, not a mock; another service we own → port + in-memory adapter; outside service (payments,
+  email) → injected port, fake in tests.
+- Default stack: FastAPI, SQLAlchemy 2, pydantic v2, Postgres, pytest. Change it only with an ADR.
+
+## 4. Write ARCHITECTURE.md
+From `${CLAUDE_PLUGIN_ROOT}/templates/ARCHITECTURE.md`. Plain words first, technical names in
+brackets. Every part lists the DATABASE.md items it reads and writes, same names. One Mermaid
+diagram, at most 8 boxes. "Not in this version" names what the customer might expect but won't get.
+
+## 5. ADRs
+Write `docs/adr/NNNN-<slug>.md` only when a decision is hard to reverse, would surprise a newcomer,
+and came from a real trade-off. One to three sentences: context, decision, why. Number = highest + 1.
+
+## 6. Sign-off
+Walk the user through it in five lines they can repeat to the customer. Corrections loop back.
+Record the sign-off date at the top. This is gate G3.
