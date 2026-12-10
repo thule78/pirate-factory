@@ -72,3 +72,32 @@ def load_factory_config(repo_root):
             else:
                 cfg[m.group(1)] = value
     return cfg or {}
+
+
+def read_state(start):
+    """(repo_root, text of .pirate/state.md) or (root, None) when there is no run state."""
+    root = git_toplevel(start) or start
+    try:
+        with open(os.path.join(root, ".pirate", "state.md"), encoding="utf-8") as f:
+            return root, f.read()
+    except OSError:
+        return root, None
+
+
+def state_field(text, name):
+    """Value of `name:` on its line, up to the next `   key:` field or the line end; "" if empty."""
+    m = re.search(rf"(?:^|[ \t]){name}:[ \t]*(.*?)[ \t]*(?=[ \t]{{2,}}[a-z]+:|$)", text, flags=re.MULTILINE)
+    return m.group(1) if m else ""
+
+
+def ticket_rows(text):
+    """[(ticket, status)] from the ticket table in .pirate/state.md, header rows skipped."""
+    rows = []
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2 or cells[0].lower() == "ticket" or set(cells[0]) <= set("-: "):
+            continue
+        rows.append((cells[0], cells[1].lower()))
+    return rows

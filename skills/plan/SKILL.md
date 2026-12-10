@@ -33,6 +33,17 @@ One file per ticket from `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md`, in
   old, each step green.
 - Every acceptance criterion is checkable by a test or a command.
 
+**Edge cases, before any test is written.** For each ticket walk these six and keep the ones that
+can happen in this slice, each as an acceptance criterion with the concrete input:
+1. **Empty**: no rows, empty string, missing optional field, first run on an empty database.
+2. **Limits**: zero, one, the maximum, one past it, very long text, large files, money rounding.
+3. **Time and order**: time zones, daylight saving, end of month, the same event twice, out of
+   order, retried after a crash.
+4. **Permissions**: each role from DATABASE.md "who can see", including one that must be refused.
+5. **Bad data**: wrong type, renamed or extra field, duplicates, a broken reference.
+6. **History**: "as of" a past day, a late-arriving correction, a row changed after it was read.
+Write the categories you skipped as `Edge cases skipped: <n> <why>` so the validator sees the choice.
+
 ## 4. Reuse scan
 For each ticket, brief a `researcher` with `../lazy/SKILL.md` to fill the ticket's **Reuse** line:
 existing modules, helpers, installed libraries (pyproject) and stdlib that already do part of the

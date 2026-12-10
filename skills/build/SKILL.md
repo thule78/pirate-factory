@@ -53,8 +53,10 @@ Tidy-ups happen after green, never mixed into a red step.
 - Final message:
 ```
 WORKTREE: <path>
-STATUS: DONE | BLOCKED <reason> | OUT_OF_SCOPE <what>
 REUSED: <what, or nothing found>
 TESTS: <command> → <result line>
 NOTES: <shortcuts taken, anything the validator should look at>
+STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
+SUMMARY: <one or two sentences>
+CONCERNS: <out of scope: ..., or what the chief should know; "none">
 ```

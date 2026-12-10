@@ -38,6 +38,16 @@ finding. No taste, no "consider". "No findings" is a valid answer. Under 400 wor
 Rerun every finding's command yourself. Keep it only if the output shows the failure and it breaks
 the intent. Merge findings with one root cause.
 
+**Signed decisions stay signed.** A signed decision is a gate the user passed, a signed DATABASE.md
+or ARCHITECTURE.md, an ADR, a row in `.pirate/decisions.tsv`, or behaviour a passing test pins on
+purpose. A finding that would reverse one is never a fix on its own:
+- No new evidence (only "a better design would...", taste, a risk already weighed when it was
+  signed) → drop it.
+- New evidence (its proof shows a failure, or a fact nobody knew at signing) → move it to
+  **Signed conflicts** with: the decision and where it was signed, the concern and its proof, the
+  trade-off, and the options (keep / change / defer). The chief takes it to the user; no builder
+  touches it before they answer.
+
 ## 4. Report
 ```
 ## Intent
@@ -47,6 +57,8 @@ the intent. Merge findings with one root cause.
 ## Quality
 Must fix: 2. ...   Should fix: 3. ...   Nice to have: 4. ...
 (numbered across groups so "fix 2 and 4" works; each: file:lines, problem, fix, if we skip it)
+## Signed conflicts
+5. <decision, signed where> - <concern + proof> - <trade-off> - options: keep | change | defer
 Not checked: <what you didn't read>
 ```
 Must-fix findings go to a fresh builder as `FIX:` (one round), then the validator. Record each

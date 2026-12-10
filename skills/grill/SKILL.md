@@ -34,6 +34,11 @@ two things, ask which they mean and write the chosen word in `CONTEXT.md` (forma
 Invent an edge case to test a rule ("a customer pays, then refunds: still active?"). If something they
 say contradicts the code, say so.
 
+Draw **who does what** as you learn it: the customer's process today, as a flowchart with one lane
+per role (a Mermaid `subgraph` each), steps as boxes, every decision with two ways out (yes / no).
+Show it back each round; a customer spots a wrong lane faster than a wrong sentence. The lanes
+become the owners in stage 2.
+
 Done when the frontier is empty and the user confirms the restated goal.
 
 ## 4. Questionnaire (when only someone else knows)
@@ -44,14 +49,27 @@ One question per fact, plain words, no jargon. Done when every needed fact has a
 answers come back, the user pastes them; continue the rounds from there.
 
 ## CONTEXT.md format
-```
+````
 # <Project>
 <one or two sentences: what this domain is>
 
 ## Language
 **Customer**: a company that has paid us at least once.
 _Avoid_: client, account
+
+## Process
+```mermaid
+flowchart LR
+  subgraph sales[Sales person]
+    take[Take order] --> paid{Paid up front?}
+  end
+  subgraph finance[Finance]
+    invoice[Send invoice]
+  end
+  paid -- no --> invoice
+  paid -- yes --> done([Ship])
 ```
+````
 Only words specific to this project; define what the thing **is**; pick one word and list the rest
 under Avoid. No implementation detail.
 

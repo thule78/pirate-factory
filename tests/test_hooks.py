@@ -103,6 +103,7 @@ class StopGate(unittest.TestCase):
     def test_blocked_status_skips_gate(self):
         d = self.repo("false")
         self.assertEqual(run_hook("stop_gate.py", self.payload(d, "STATUS: BLOCKED need a decision"))[1], "")
+        self.assertEqual(run_hook("stop_gate.py", self.payload(d, "STATUS: NEEDS_CONTEXT no ticket"))[1], "")
 
     def test_other_agents_ignored(self):
         d = self.repo("false")
@@ -120,6 +121,171 @@ class BlockSecrets(unittest.TestCase):
         d = git_repo({"app.py": "x", ".env.example": "KEY="})
         code, _, _ = run_hook("block_secrets.py", {"cwd": d, "tool_input": {"command": "git add ."}})
         self.assertEqual(code, 0)
+
+    def tool(self, name, **tool_input):
+        return run_hook("block_secrets.py", {"tool_name": name, "tool_input": tool_input})
+
+    def test_read_of_secret_blocked(self):
+        code, _, err = self.tool("Read", file_path="/app/.env")
+        self.assertEqual(code, 2)
+        self.assertIn("Ask the user", err)
+        for name, args in (("Edit", {"file_path": "/app/config/secrets.yaml"}),
+                           ("Write", {"file_path": "/home/u/.ssh/id_ed25519"}),
+                           ("Grep", {"pattern": "KEY", "path": "/app/.env.local"})):
+            self.assertEqual(self.tool(name, **args)[0], 2, name)
+
+    def test_allowed_and_normal_files_pass(self):
+        for path in ("/app/.env.example", "/home/u/.ssh/id_rsa.pub", "/app/src/settings.py"):
+            self.assertEqual(self.tool("Read", file_path=path)[0], 0, path)
+        self.assertEqual(self.tool("Grep", pattern="x")[0], 0)
+
+    def test_shell_reads_of_secret_blocked(self):
+        for cmd in ("cat .env", "head -n 3 config/.env", "grep -r KEY .env | sort",
+                    "sudo cat ~/.ssh/id_rsa", "python app.py < .env", "cp .env backup.txt",
+                    "echo hi && tail -f creds.md"):
+            code, _, err = self.tool("Bash", command=cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("read secret files", err)
+
+    def test_shell_tricks_still_blocked(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("cat .env # it's", 'grep "KEY|TOKEN" .env', "sudo -u me cat .env",
+                    "echo $(cat .env)", "echo `cat .env`", "cat .e*", "cat $(echo x) < .env",
+                    "cat '.env", "tail -f creds.md", "diff <(cat .env) x", "grep -f .env app.py"):
+            code, _, _ = run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d,
+                                                       "tool_input": {"command": cmd}})
+            self.assertEqual(code, 2, cmd)
+
+    def test_setup_steps_pass(self):
+        d = git_repo({".env.example": "KEY=", "app.py": "x"})
+        for cmd in ("cp .env.example .env", "grep -qxF .env .gitignore || echo .env >> .gitignore",
+                    "rm -f .env", "grep -e .env -r src", "cat README.md # .env", "cat *.py"):
+            code, _, _ = run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d,
+                                                       "tool_input": {"command": cmd}})
+            self.assertEqual(code, 0, cmd)
+
+    def test_grep_glob_on_secrets_blocked(self):
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob=".env*")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob="**/*.pem")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob="*.py")[0], 0)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob=".env.example")[0], 0)
+
+    def bash(self, d, cmd):
+        return run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d, "tool_input": {"command": cmd}})[0]
+
+    def test_review_bypasses_blocked(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("git add -A && git commit -F - <<EOF\nit's done\nEOF",   # heredoc with apostrophe
+                    'echo "$(cat .env)"', 'printf %s "$(< .env)"', 'echo "`cat .env`"',
+                    "cat <<EOF\n$(cat .env)\nEOF",                           # unquoted heredoc runs $()
+                    "time -p cat .env", "command -p cat .env", "env -u X cat .env",
+                    "cp -t /tmp .env", "mv --target-directory=/tmp .env",
+                    "git add -A 2>&1", "git add -A > /dev/null"):
+            self.assertEqual(self.bash(d, cmd), 2, cmd)
+        self.assertEqual(self.tool("Grep", pattern=".", glob="*.{json,key}")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern=".", glob="src/*.{py,txt}")[0], 0)
+
+    def test_review_lookalikes_pass(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("cat x &>.env", "time -p ls", "cp -t /tmp app.py", "git add app.py 2>&1",
+                    "git add app.py && git commit -F - <<EOF\nit's done\nEOF",
+                    "cat <<'EOF' > notes.txt\nit's about .env and $(cat .env)\nEOF"):
+            self.assertEqual(self.bash(d, cmd), 0, cmd)
+
+    def test_shell_without_secret_read_passes(self):
+        for cmd in ("cat .env.example", "ls -la .env", "cat README.md", "pytest -q",
+                    "cat id_rsa.pub", "echo KEY= > .env.sample"):
+            self.assertEqual(self.tool("Bash", command=cmd)[0], 0, cmd)
+
+
+STATE = """feature: invoices   base: main   branch: pirate/invoices   stage: 5
+spec: docs/specs/invoices.md   tickets: docs/tickets/invoices/
+| ticket | status (todo|building|validating|merged|stuck) | rounds | notes |
+|---|---|---|---|
+| 01-model | merged | 1 | |
+| 02-import | validating | 2 | flaky date parse |
+| 03-report | todo | 0 | |
+"""
+
+
+class ResumeState(unittest.TestCase):
+    def context(self, state):
+        d = git_repo({".pirate/state.md": state} if state is not None else {"README.md": "x\n"})
+        code, out, _ = run_hook("resume_state.py", {"hook_event_name": "SessionStart",
+                                                    "source": "compact", "cwd": d})
+        self.assertEqual(code, 0)
+        return out
+
+    def test_injects_feature_stage_and_open_tickets(self):
+        ctx = json.loads(self.context(STATE))["hookSpecificOutput"]
+        self.assertEqual(ctx["hookEventName"], "SessionStart")
+        text = ctx["additionalContext"]
+        for want in ("feature invoices", "stage 5 (build)", "pirate/invoices",
+                     "02-import (validating)", "03-report (todo)", ".pirate/state.md"):
+            self.assertIn(want, text)
+        self.assertNotIn("01-model", text)
+        self.assertNotIn("ticket (status", text)
+
+    def test_fields_with_spaces_or_empty(self):
+        state = STATE.replace("feature: invoices", "feature: new login").replace("branch: pirate/invoices", "branch:")
+        state = state.replace("   stage: 5\n", "\nstage: 5\n")
+        text = json.loads(self.context(state))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("feature new login, stage 5", text)
+        self.assertNotIn("Branch", text)
+
+    def test_silent_without_state(self):
+        self.assertEqual(self.context(None), "")
+
+    def test_silent_when_done(self):
+        self.assertEqual(self.context(STATE.replace("stage: 5", "stage: done")), "")
+
+
+MISTAKES = """# Mistakes (project)
+
+| key | count | status | last_seen | what happened |
+|---|---|---|---|---|
+| naive-datetime | 3 | open | 2026-12-01 | stored local time without zone |
+| float-money | 2 | ruled: tests/test_money.py | 2026-11-20 | money as float |
+| n-plus-one | 1 | open | 2026-12-02 | a query per invoice line |
+"""
+
+
+class BriefStaff(unittest.TestCase):
+    def run_for(self, agent, files):
+        d = git_repo(files)
+        code, out, _ = run_hook("brief_staff.py", {"hook_event_name": "SubagentStart",
+                                                   "agent_type": agent, "cwd": d})
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_builder_gets_ticket_rules_and_open_mistakes(self):
+        state = STATE.replace("| 03-report | todo |", "| 03-report | building |")
+        text = self.run_for("pirate-factory:builder", {
+            ".pirate/state.md": state, "docs/mistakes.md": MISTAKES,
+            "docs/tickets/invoices/03-report-monthly.md": "# 03\n"})
+        self.assertIn("03-report (docs/tickets/invoices/03-report-monthly.md)", text)
+        self.assertNotIn("02-import", text)
+        self.assertIn("arrival time", text)
+        self.assertLess(text.index("naive-datetime"), text.index("n-plus-one"))
+        self.assertNotIn("float-money", text)
+        self.assertLess(len(text.split()), 200)
+
+    def test_validator_gets_validating_ticket(self):
+        text = self.run_for("pirate-factory:validator", {".pirate/state.md": STATE})
+        self.assertIn("now validating: 02-import", text)
+
+    def test_short_ticket_id_never_matches_another_file(self):
+        state = STATE.replace("| 03-report | todo |", "| 1 | building |")
+        text = self.run_for("pirate-factory:builder", {
+            ".pirate/state.md": state, "docs/tickets/invoices/10-export.md": "# 10\n"})
+        self.assertIn("building: 1.", text)
+        self.assertNotIn("10-export", text)
+
+    def test_silent_for_other_agents_and_without_run(self):
+        self.assertEqual(self.run_for("pirate-factory:writer", {".pirate/state.md": STATE}), "")
+        self.assertEqual(self.run_for("pirate-factory:builder", {"README.md": "x"}), "")
+        done = STATE.replace("stage: 5", "stage: done")
+        self.assertEqual(self.run_for("pirate-factory:builder", {".pirate/state.md": done}), "")
 
 
 if __name__ == "__main__":

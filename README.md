@@ -19,7 +19,8 @@ twice, it becomes a rule, ideally one the code enforces.
 ## The data audit (DATABASE.md)
 
 Every table, document and metric answers four questions, each backed by code that
-`tools/check_database.py` verifies:
+`tools/check_database.py` verifies (ARCHITECTURE.md has its own check,
+`tools/check_architecture.py`):
 
 | Question | Prevents | Backed by |
 |---|---|---|
@@ -39,6 +40,10 @@ Every table, document and metric answers four questions, each backed by code tha
 | writer (Sonnet) | questionnaires and sign-off summaries for non-technical customers |
 | learner (Opus) | turns a repeated mistake into a proven check |
 
+Every agent ends its report with `STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`, a
+summary and concerns. The chief reacts to the status (more context, a smaller ticket, the user's
+decision) instead of re-sending the same brief.
+
 Every stage skill can also be used alone: `/pirate-factory:debug`, `:review`, `:lazy`,
 `:delusional`, `:verify`, `:learn`, and so on.
 
@@ -57,7 +62,9 @@ are capped at 100 lines by a hook.
 
 | Hook | Affects | What it does |
 |---|---|---|
-| `block_secrets` | every session | blocks `git add`/`commit` of .env, keys, credentials |
+| `resume_state` | every session, after compaction or resume | reminds the chief of the feature, stage and open tickets from `.pirate/state.md` (silent if none or done) |
+| `brief_staff` | builder, validator | adds the ticket in progress (with its file), the four data rules and the project's top open mistakes to the agent's start |
+| `block_secrets` | every session | blocks reading .env, keys and credentials (Read, Edit, Write, Grep, and shell reads like `cat`, `grep`, `cp`, `< file`) and `git add`/`commit` of them; `.env.example` and `*.pub` pass |
 | `guard_writes` | every session | blocks a CLAUDE.md or AGENTS.md over 100 lines (checked before Write/Edit and after every Bash command) |
 | `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
 | `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max) |
@@ -66,6 +73,10 @@ are capped at 100 lines by a hook.
 (`"env": {"PIRATE_LINE_CAP": "200"}`). A number changes the cap; `0` turns it off. If your existing
 CLAUDE.md is already longer than 100 lines, the hook reports it after every shell command until you
 shorten it or raise the cap.
+
+**Diff cap:** before asking to merge (G5) the chief runs `scripts/diff_size.py <base>`. Over 400
+changed lines, the branch goes back through `/lazy` first. `PIRATE_DIFF_CAP` changes the cap the same
+way; `0` turns it off.
 
 ## Install (local)
 
@@ -89,12 +100,25 @@ Ideas learned from these MIT-licensed works and rewritten in our own words; no t
 - Matt Pocock, skills: grilling rounds, questionnaires, domain language, deep modules, specs and
   tracer-bullet tickets, TDD, diagnosis loop, two-axis review, chief of staff and wiki memory.
 - DietrichGebert, ponytail: the reuse ladder, shortcut comments, never-cut list.
+- ddkbs, Sketchy: walk a customer through a diagram one step at a time; the agent says what, a
+  script draws where; one explanation pattern per picture; diagram limits checked by code;
+  swimlanes for who does what; checker errors that name the line and the fix; corrections that
+  point at named boxes.
 - Dan McAteer (be-delusional) and JakeSwinford (jstack): order-of-magnitude targets, make it impossible.
 - The four data-audit questions come from the "AI Data Readiness Audit" checklist.
+
+Also inspired by AgentKit Engineer (agentkit.best), ideas only, rewritten in our own words:
+resume after compaction, blocking secret files at read time, one status block for every agent's
+report, signed decisions staying signed, automatic briefing of builder and validator,
+the diff cap before merge, edge cases listed per ticket.
 
 ## Known limits
 - `block_secrets` checks against the session's working directory; `cd other && git add .` in one
   command is checked in the wrong place.
+- `block_secrets` sees paths named in a command, not files a program opens itself (`python app.py`
+  reading `.env` is not blocked).
+- A Grep over a whole folder relies on the search skipping hidden and gitignored files; a glob
+  naming secret files (`.env*`, `*.pem`) is blocked.
 - Read-only agents still have Bash; "no writes through Bash" is enforced by their prompt.
 - `check_database.py` finds tables by SQLAlchemy `__tablename__` only.
 - Not yet run end to end on a real project.
