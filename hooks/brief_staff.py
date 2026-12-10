@@ -24,7 +24,8 @@ DATA_RULES = ("Data rules, never cut: contracts check data at the edge; history 
 def ticket_path(root, tickets_dir, ticket):
     if not tickets_dir:
         return ""
-    hits = sorted(glob.glob(os.path.join(root, tickets_dir, glob.escape(ticket) + "*.md")))
+    base = glob.escape(os.path.join(root, tickets_dir, ticket))
+    hits = sorted(glob.glob(base + ".md") + glob.glob(base + "-*.md"))
     return os.path.relpath(hits[0], root) if hits else ""
 
 

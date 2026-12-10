@@ -237,6 +237,28 @@ class CheckArchitecture(unittest.TestCase):
         self.assertIn('  sales_person(["Sales person"])', lines)
         self.assertIn('  customer[("customer")]', lines)
 
+    def test_user_and_data_with_one_name_fail(self):
+        clash = ARCH.replace("| Sales person | customer | customer |", "| Customer | customer | customer |")
+        found = check_architecture.check(arch_repo(clash))
+        self.assertTrue(any("would share one box ('customer')" in f for f in found), found)
+
+    def test_mermaid_keywords_never_become_ids(self):
+        self.assertEqual(check_architecture.slug("class"), "class_")
+        self.assertEqual(check_architecture.slug("End"), "end_")
+        found = check_architecture.check(arch_repo(ARCH.replace("| import |", "| end |", 1)))
+        self.assertTrue(any("'end' is a Mermaid keyword" in f for f in found), found)
+        lines = check_architecture.draw([(1, {"id": "web", "part": "Web", "reads": "class"})])
+        self.assertIn('  class_[("class")]', lines)
+        self.assertIn("class_", check_architecture.boxes([(1, l) for l in lines]))
+
+    def test_write_never_touches_other_code_blocks(self):
+        text = ARCH.split("```mermaid")[0] + "```text\nold\n```\n"
+        d = arch_repo(text)
+        self.assertFalse(check_architecture.write(d))
+        with open(os.path.join(d, "ARCHITECTURE.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
+        self.assertTrue(any("no mermaid diagram" in p for p in check_architecture.check(d)))
+
     def test_limits(self):
         long_name = ARCH.replace("| Web page |", "| Web page for the sales team |")
         found = check_architecture.check(arch_repo(long_name))
@@ -280,10 +302,18 @@ class DiffSize(unittest.TestCase):
         git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "work")
         return d
 
-    def run_size(self, d, base="main", **env):
-        p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "diff_size.py"), base, d],
+    def run_size(self, d, base="main", *extra, **env):
+        p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "diff_size.py"), base, *extra, d],
                            capture_output=True, text=True, env=dict(os.environ, **env))
         return p.returncode, p.stdout
+
+    def test_head_names_the_branch_from_anywhere(self):
+        d = self.repo(450)
+        subprocess.run(["git", "-C", d, "checkout", "-q", "main"], check=True)
+        self.assertIn("0 changed lines", self.run_size(d)[1])
+        code, out = self.run_size(d, "main", "--head", "feature")
+        self.assertEqual(code, 1)
+        self.assertIn("450 changed lines", out)
 
     def test_small_diff_passes(self):
         code, out = self.run_size(self.repo(50))
@@ -301,6 +331,7 @@ class DiffSize(unittest.TestCase):
         d = self.repo(450)
         self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="500")[0], 0)
         self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="0")[0], 0)
+        self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="-1")[0], 0)
         self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="100")[0], 1)
         self.assertEqual(self.run_size(d, base="nope")[0], 2)
 

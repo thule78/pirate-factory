@@ -147,6 +147,29 @@ class BlockSecrets(unittest.TestCase):
             self.assertEqual(code, 2, cmd)
             self.assertIn("read secret files", err)
 
+    def test_shell_tricks_still_blocked(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("cat .env # it's", 'grep "KEY|TOKEN" .env', "sudo -u me cat .env",
+                    "echo $(cat .env)", "echo `cat .env`", "cat .e*", "cat $(echo x) < .env",
+                    "cat '.env", "tail -f creds.md", "diff <(cat .env) x", "grep -f .env app.py"):
+            code, _, _ = run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d,
+                                                       "tool_input": {"command": cmd}})
+            self.assertEqual(code, 2, cmd)
+
+    def test_setup_steps_pass(self):
+        d = git_repo({".env.example": "KEY=", "app.py": "x"})
+        for cmd in ("cp .env.example .env", "grep -qxF .env .gitignore || echo .env >> .gitignore",
+                    "rm -f .env", "grep -e .env -r src", "cat README.md # .env", "cat *.py"):
+            code, _, _ = run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d,
+                                                       "tool_input": {"command": cmd}})
+            self.assertEqual(code, 0, cmd)
+
+    def test_grep_glob_on_secrets_blocked(self):
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob=".env*")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob="**/*.pem")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob="*.py")[0], 0)
+        self.assertEqual(self.tool("Grep", pattern="KEY", glob=".env.example")[0], 0)
+
     def test_shell_without_secret_read_passes(self):
         for cmd in ("cat .env.example", "ls -la .env", "cat README.md", "pytest -q",
                     "cat id_rsa.pub", "echo KEY= > .env.sample"):
@@ -180,6 +203,13 @@ class ResumeState(unittest.TestCase):
             self.assertIn(want, text)
         self.assertNotIn("01-model", text)
         self.assertNotIn("ticket (status", text)
+
+    def test_fields_with_spaces_or_empty(self):
+        state = STATE.replace("feature: invoices", "feature: new login").replace("branch: pirate/invoices", "branch:")
+        state = state.replace("   stage: 5\n", "\nstage: 5\n")
+        text = json.loads(self.context(state))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("feature new login, stage 5", text)
+        self.assertNotIn("Branch", text)
 
     def test_silent_without_state(self):
         self.assertEqual(self.context(None), "")
@@ -221,6 +251,13 @@ class BriefStaff(unittest.TestCase):
     def test_validator_gets_validating_ticket(self):
         text = self.run_for("pirate-factory:validator", {".pirate/state.md": STATE})
         self.assertIn("now validating: 02-import", text)
+
+    def test_short_ticket_id_never_matches_another_file(self):
+        state = STATE.replace("| 03-report | todo |", "| 1 | building |")
+        text = self.run_for("pirate-factory:builder", {
+            ".pirate/state.md": state, "docs/tickets/invoices/10-export.md": "# 10\n"})
+        self.assertIn("building: 1.", text)
+        self.assertNotIn("10-export", text)
 
     def test_silent_for_other_agents_and_without_run(self):
         self.assertEqual(self.run_for("pirate-factory:writer", {".pirate/state.md": STATE}), "")

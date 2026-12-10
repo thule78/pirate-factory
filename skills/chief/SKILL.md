@@ -23,7 +23,7 @@ test-first, lazy), `validator` (proves a ticket works, read-only), `writer` (cus
 
 | Stage | Read | Produces | Gate question |
 |---|---|---|---|
-| 0 setup | this file | git repo, CLAUDE.md, `tools/check_database.py`, `.pirate/` | - |
+| 0 setup | this file | git repo, CLAUDE.md, `tools/check_database.py` + `check_architecture.py`, `.pirate/` | - |
 | 1 grill | `../grill`, optional `../delusional` | settled goal, CONTEXT.md terms | Is the goal clear enough to audit the data? |
 | 2 data | `../data-foundation` | DATABASE.md, contracts | Customer signed off DATABASE.md? |
 | 3 architecture | `../architecture` | ARCHITECTURE.md, ADRs | Customer signed off ARCHITECTURE.md? |
@@ -31,9 +31,9 @@ test-first, lazy), `validator` (proves a ticket works, read-only), `writer` (cus
 | 5 build | `../build`, `../verify` | merged tickets on `pirate/<slug>` | - (stuck tickets come to the user) |
 | 6 review + learn | `../review`, `../learn` | findings fixed, rules proposed | Merge into the base branch? |
 
-Before the G5 question: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/diff_size.py <base>`. Over the cap
-(400 changed lines, `PIRATE_DIFF_CAP` to change, 0 off) → send the branch through `../lazy` first;
-still over → tell the user the size and the biggest files when asking.
+Before the G5 question: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/diff_size.py <base> --head
+pirate/<slug>`. Over the cap (400 changed lines, `PIRATE_DIFF_CAP` to change, 0 off) → send the
+branch through `../lazy` first; still over → tell the user the size and the biggest files when asking.
 
 Stages 2 and 3 are skipped when DATABASE.md or ARCHITECTURE.md already exist and this run changes no
 data or part. Say so in one line.

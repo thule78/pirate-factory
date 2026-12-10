@@ -85,7 +85,8 @@ def read_state(start):
 
 
 def state_field(text, name):
-    m = re.search(rf"\b{name}:\s*(\S+)", text)
+    """Value of `name:` on its line, up to the next `   key:` field or the line end; "" if empty."""
+    m = re.search(rf"(?:^|[ \t]){name}:[ \t]*(.*?)[ \t]*(?=[ \t]{{2,}}[a-z]+:|$)", text, flags=re.MULTILINE)
     return m.group(1) if m else ""
 
 

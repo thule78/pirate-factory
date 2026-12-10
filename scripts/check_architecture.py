@@ -27,6 +27,7 @@ EDGE_START = re.compile(r"^\s*([A-Za-z_][\w-]*)\s*(?:<?-->|---|-\.->|==>|--\s)")
 MAX_PARTS, MAX_BOXES, MAX_WORDS, STEPS = 8, 12, 4, (3, 7)
 KEYWORDS = {"flowchart", "graph", "subgraph", "end", "classDef", "class", "click", "style",
             "linkStyle", "direction"}
+KEYWORDS_LOWER = {k.lower() for k in KEYWORDS}
 
 
 def sections(lines):
@@ -49,16 +50,22 @@ def sections(lines):
 
 
 def diagram(section):
-    """(start_line, [(line_no, text)]) of the first mermaid block in a section."""
-    inside, body, start = False, [], 0
+    """(opening fence line, [(line_no, text)]) of the first mermaid block in a section; (0, [])
+    when there is none. Other fenced blocks are skipped whole."""
+    fence, body = None, []
     for no, line in section:
         if line.strip().startswith("```"):
-            if inside:
+            if fence == "mermaid":
                 return start, body
-            inside, start = line.strip() == "```mermaid", no
-        elif inside:
+            if fence == "other":
+                fence = None
+            elif line.strip() == "```mermaid":
+                fence, start = "mermaid", no
+            else:
+                fence = "other"
+        elif fence == "mermaid":
             body.append((no, line))
-    return start, body
+    return 0, []
 
 
 def boxes(body):
@@ -74,7 +81,9 @@ def boxes(body):
 
 
 def slug(name):
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "x"
+    """A Mermaid-safe id for a user or data name; keywords like 'class' or 'end' get a trailing _."""
+    s = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "x"
+    return s + "_" if s in KEYWORDS_LOWER else s
 
 
 def cells(line):
@@ -171,6 +180,8 @@ def check(root):
         pid = r.get("id", "")
         if not re.fullmatch(r"[a-z][a-z0-9_]*", pid):
             problem(no, f"part id '{pid}' is not a short lowercase id", "use letters, digits and _ like 'web'")
+        elif pid in KEYWORDS_LOWER:
+            problem(no, f"part id '{pid}' is a Mermaid keyword", f"use another id, e.g. '{pid}_part'")
         elif pid in ids:
             problem(no, f"part id '{pid}' is used twice", "give each part its own id")
         ids.add(pid)
@@ -182,15 +193,21 @@ def check(root):
                 problem(no, f"'{d}' is not a block in DATABASE.md", "use the exact DATABASE.md name")
     if len(rows) > MAX_PARTS:
         problem(rows[MAX_PARTS][0], f"{len(rows)} parts", f"merge parts until at most {MAX_PARTS} remain")
+    users = {slug(u): u for _, r in rows for u in names(r.get("used by", ""))}
     for no, r in rows:
         for n in names(r.get("used by", "")) + names(r.get("reads", "")) + names(r.get("writes", "")):
             if slug(n) in ids:
                 problem(no, f"'{n}' gets the same id as a part ('{slug(n)}')", "rename the part's id")
+        for d in names(r.get("reads", "")) + names(r.get("writes", "")):
+            if slug(d) in users:
+                problem(no, f"user '{users[slug(d)]}' and data item '{d}' would share one box ('{slug(d)}')",
+                        "name the user by role, e.g. 'Customer contact'")
 
     start, body = diagram(secs.get("how data moves", []))
     drawn = boxes(body)
     if not body:
-        problem(1, "no mermaid diagram under '## How data moves'", "run check_architecture.py --write")
+        problem(1, "no mermaid diagram under '## How data moves'",
+                "add an empty ```mermaid block there, then run check_architecture.py --write")
     elif rows and [t.rstrip() for _, t in body if t.strip()] != draw(rows):
         problem(start, "the diagram does not match the parts table",
                 "edit the table, then run python3 tools/check_architecture.py --write")

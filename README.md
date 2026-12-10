@@ -117,6 +117,8 @@ the diff cap before merge, edge cases listed per ticket.
   command is checked in the wrong place.
 - `block_secrets` sees paths named in a command, not files a program opens itself (`python app.py`
   reading `.env` is not blocked).
+- A Grep over a whole folder relies on the search skipping hidden and gitignored files; a glob
+  naming secret files (`.env*`, `*.pem`) is blocked.
 - Read-only agents still have Bash; "no writes through Bash" is enforced by their prompt.
 - `check_database.py` finds tables by SQLAlchemy `__tablename__` only.
 - Not yet run end to end on a real project.
