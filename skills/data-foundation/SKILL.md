@@ -25,6 +25,8 @@ Done when the user agrees the list is complete.
 In plain words, to the user, or through a questionnaire when only the customer knows (see
 `../grill/SKILL.md` section 4). Plain versions:
 1. "Who in your company decides what this is and when it changes?" Needs a **named** person.
+   Start from the CONTEXT.md process: the lane that creates or changes the thing is the first
+   candidate; ask for the named person in that role. A thing two lanes change needs one owner.
 2. "Will you ever need to see what this looked like on an earlier date?" Yes → `history: scd2`.
    No → `history: none: <why>`. Money, status, prices and anything a report or model learns from: yes.
 3. "In one sentence, what is a ___?" If two people give two answers, stop and settle one. Different

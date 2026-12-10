@@ -8,4 +8,7 @@
 
 ## Acceptance criteria
 - [ ] <observable behaviour, checkable by a test or a command>
+- [ ] <edge case: concrete input → expected result, one per kept category>
 - [ ] check_database.py passes
+
+**Edge cases skipped:** <category number and why it can't happen in this slice, or none>

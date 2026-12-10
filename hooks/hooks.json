@@ -1,11 +1,25 @@
 {
-  "description": "pirate-factory: block secret commits, keep researcher/validator read-only, cap CLAUDE.md/AGENTS.md at 100 lines, gate builder finish on tests",
+  "description": "pirate-factory: resume the chief after compaction, brief builder/validator, block reading or committing secrets, keep researcher/validator read-only, cap CLAUDE.md/AGENTS.md at 100 lines, gate builder finish on tests",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/resume_state.py\"", "timeout": 15}
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
         "hooks": [
           {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block_secrets.py\"", "timeout": 30}
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block_secrets.py\"", "timeout": 15}
         ]
       },
       {
@@ -20,6 +34,13 @@
         "matcher": "Bash",
         "hooks": [
           {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_writes.py\"", "timeout": 30}
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/brief_staff.py\"", "timeout": 15}
         ]
       }
     ],

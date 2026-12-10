@@ -3,7 +3,7 @@
 
 - Runs only for the builder agent, in the worktree named by a `WORKTREE: <path>`
   line in its last message (falls back to the hook's cwd).
-- Skipped when the builder stops on purpose (STATUS: BLOCKED or OUT_OF_SCOPE).
+- Skipped when the builder stops on purpose (STATUS: BLOCKED or NEEDS_CONTEXT).
 - Blocks at most MAX_BLOCKS times per agent so a stuck builder cannot loop;
   the validator re-runs everything anyway.
 """
@@ -27,7 +27,7 @@ if agent_role(data) not in BUILDER_ROLES:
     sys.exit(0)
 
 message = data.get("last_assistant_message") or ""
-if re.search(r"STATUS:\s*(BLOCKED|OUT_OF_SCOPE)", message):
+if re.search(r"STATUS:\s*(BLOCKED|NEEDS_CONTEXT|OUT_OF_SCOPE)", message):
     sys.exit(0)
 
 m = re.search(r"^\s*WORKTREE:\s*(\S+)\s*$", message, flags=re.MULTILINE)

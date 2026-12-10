@@ -6,8 +6,10 @@ five staff agents. Self-contained: it never calls skills from other packs.
 ## Layout
 - `skills/<name>/SKILL.md`: chief (entry) + 11 stage skills, linked as `../<name>/SKILL.md`.
 - `agents/`: builder, validator, researcher, writer, learner.
-- `hooks/`: block_secrets, guard_writes (read-only roles, 100-line cap, `PIRATE_LINE_CAP` env), stop_gate.
-- `scripts/`: check_database.py (copied into each project), mistakes.py (ledger).
+- `hooks/`: resume_state, brief_staff, block_secrets (read + commit), guard_writes (read-only roles, 100-line cap,
+  `PIRATE_LINE_CAP` env), stop_gate.
+- `scripts/`: check_database.py, check_architecture.py (copied into each project), mistakes.py (ledger),
+  diff_size.py (G5 cap, `PIRATE_DIFF_CAP` env).
 - `templates/`: project CLAUDE.md, DATABASE.md, ARCHITECTURE.md, questionnaire, ticket.
 
 ## Check

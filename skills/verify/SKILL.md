@@ -18,8 +18,12 @@ whole scope. Read the ticket, CLAUDE.md, DATABASE.md items it names.
 **met / partly / not met**, with evidence: the code (file:line) and the test or command that proves
 it. Run that test yourself. No proof → at most "partly".
 
+Edge-case criteria are criteria: prove each with its own test on the named input. A skipped
+category whose reason is wrong (it can happen in this slice) is an important finding.
+
 ## 3. Run everything
-The `test` and `typecheck` commands from CLAUDE.md `## Factory`, and `python3 tools/check_database.py`.
+The `test` and `typecheck` commands from CLAUDE.md `## Factory`, `python3 tools/check_database.py`,
+and `python3 tools/check_architecture.py` when ARCHITECTURE.md changed.
 Paste failing output, trimmed.
 
 ## 4. Data rules (when the diff touches data)
@@ -47,6 +51,11 @@ skipped or cached path); a gap smaller than the run-to-run spread is "no differe
 - **minor**: naming, small duplication tooling misses.
 Every finding needs a concrete case: this input → this wrong result. No case, no finding.
 
+**Signed decisions stay signed.** Code that follows a signed decision (DATABASE.md, ARCHITECTURE.md,
+an ADR, a row in `.pirate/decisions.tsv`) or behaviour a passing test pins on purpose is not a
+finding because another design looks better. Only new evidence (a failing case, a fact nobody knew
+at signing) counts, and then it goes under SIGNED CONFLICTS, never critical: the user decides.
+
 ## Report (validator's final message, under 50 lines)
 ```
 VERDICT: PASS | FAIL        (FAIL if and only if any critical)
@@ -58,4 +67,5 @@ SAFETY FACT: <fact> - level <1-5> - <proof>
 FINDINGS:
 - critical <file:line> <problem>. <what done looks like>
 MISTAKE KEYS: <short-kebab-key per critical finding, for the ledger>
+SIGNED CONFLICTS: <decision, signed where - concern + proof - trade-off - options>, or none
 ```

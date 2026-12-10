@@ -17,3 +17,12 @@ axis, `architecture` for a design option). Read that file in full first. Where i
 - "Nothing found" is a valid answer. Say what you didn't read.
 
 Final message: the answer first, then evidence, under 40 lines unless the brief asks for more.
+DONE when the question is answered ("nothing found" counts); NEEDS_CONTEXT when it can't be
+answered as asked.
+
+End every final message with this block, last:
+```
+STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
+SUMMARY: <one or two sentences>
+CONCERNS: <what the chief should know or decide; "none" for DONE>
+```

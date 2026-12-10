@@ -55,6 +55,50 @@ class Plugin(unittest.TestCase):
             self.assertTrue(fm.get("description"), path)
             self.assertLessEqual(len(text.splitlines()), 150, f"{path} is too long")
 
+    def test_agents_end_with_status_block(self):
+        """Every agent reports STATUS / SUMMARY / CONCERNS so the chief can react by status."""
+        status = "STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT"
+        for name in EXPECTED_AGENTS:
+            text = read(os.path.join(AGENTS, name + ".md"))
+            for want in (status, "SUMMARY:", "CONCERNS:"):
+                self.assertIn(want, text, f"{name}.md is missing {want}")
+        chief = read(os.path.join(SKILLS, "chief", "SKILL.md"))
+        for state in ("DONE_WITH_CONCERNS:", "NEEDS_CONTEXT:", "BLOCKED:"):
+            self.assertIn("- " + state, chief)
+
+    def test_signed_decisions_stay_signed(self):
+        """Review, verify and the chief all route a conflict with a signed decision to the user."""
+        for name in ("review", "verify", "chief"):
+            text = read(os.path.join(SKILLS, name, "SKILL.md"))
+            self.assertIn("igned stays signed" if name == "chief" else "Signed decisions stay signed", text, name)
+            self.assertIn("new evidence", text, name)
+        self.assertIn("## Signed conflicts", read(os.path.join(SKILLS, "review", "SKILL.md")))
+        self.assertIn("SIGNED CONFLICTS:", read(os.path.join(SKILLS, "verify", "SKILL.md")))
+
+    def test_explanation_patterns_named(self):
+        """Architecture and writer pick one of the same four patterns per picture."""
+        for path in (os.path.join(SKILLS, "architecture", "SKILL.md"), os.path.join(AGENTS, "writer.md")):
+            text = read(path).lower()
+            for pattern in ("structure", "flow", "comparison", "metaphor"):
+                self.assertIn(pattern, text, f"{path} lacks the {pattern} pattern")
+
+    def test_edge_case_categories_in_plan(self):
+        text = read(os.path.join(SKILLS, "plan", "SKILL.md"))
+        for cat in ("Empty", "Limits", "Time and order", "Permissions", "Bad data", "History"):
+            self.assertIn(f"**{cat}**", text)
+        self.assertIn("Edge cases skipped", read(os.path.join(ROOT, "templates", "ticket.md")))
+
+    def test_swimlanes_feed_owners(self):
+        grill = read(os.path.join(SKILLS, "grill", "SKILL.md"))
+        self.assertIn("## Process", grill)
+        self.assertIn("subgraph", grill)
+        self.assertIn("lane", read(os.path.join(SKILLS, "data-foundation", "SKILL.md")))
+
+    def test_corrections_point_at_named_boxes(self):
+        self.assertIn("Which box or step is wrong", read(os.path.join(ROOT, "templates", "questionnaire.md")))
+        self.assertIn("box or step is wrong", read(os.path.join(AGENTS, "writer.md")))
+        self.assertIn("box id or a step number", read(os.path.join(SKILLS, "architecture", "SKILL.md")))
+
     def test_self_contained(self):
         """No skill or agent calls or names a skill from another pack."""
         for path in prompt_files():

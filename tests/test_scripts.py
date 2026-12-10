@@ -9,6 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS)
+import check_architecture  # noqa: E402
 import check_database  # noqa: E402
 
 GOOD_DB = """# DATABASE
@@ -88,6 +89,25 @@ class CheckDatabase(unittest.TestCase):
         probs = check_database.check(make({"DATABASE.md": GOOD_DB + GOOD_DB.split("# DATABASE")[1], **CODE}))
         self.assertTrue(any("two blocks" in p for p in probs), probs)
 
+    def test_problems_name_file_line_and_fix(self):
+        probs = check_database.check(make({"DATABASE.md": GOOD_DB.replace("- owner: Anna (Sales ops)\n", ""), **CODE}))
+        self.assertEqual(probs, ["DATABASE.md:3: [customer] missing 'owner' -> fill '- owner: ...' (see the template comment)"])
+        commented = "# DATABASE\n<!--\nnotes\n-->\n" + GOOD_DB.split("# DATABASE\n", 1)[1].replace("as of 2026-12-04 ", "", 1)
+        probs = check_database.check(make({"DATABASE.md": commented, **CODE}))
+        self.assertEqual(len(probs), 1, probs)
+        self.assertTrue(probs[0].startswith("DATABASE.md:11: [customer] 'on the day' needs a dated example"), probs)
+        self.assertIn(" -> add a real date", probs[0])
+        code = dict(CODE, **{"app/orders.py": "import x\n\nclass Order:\n    __tablename__ = 'orders'\n"})
+        probs = check_database.check(make({"DATABASE.md": GOOD_DB, **code}))
+        self.assertEqual(probs, ["app/orders.py:4: table 'orders' has no block in DATABASE.md "
+                                 "-> add '## orders' answering the four questions"])
+
+    def test_every_problem_has_line_and_fix(self):
+        probs = check_database.check(make({"DATABASE.md": "## thing\n- kind: blob\n- history: maybe\n"}))
+        self.assertTrue(probs)
+        for p in probs:
+            self.assertRegex(p, r"^DATABASE\.md:\d+: \[thing\] .+ -> .+")
+
     def test_cli_exit_codes(self):
         good = make({"DATABASE.md": GOOD_DB, **CODE})
         run = lambda d: subprocess.run([sys.executable, os.path.join(SCRIPTS, "check_database.py"), d],
@@ -127,6 +147,162 @@ class Mistakes(unittest.TestCase):
         self.assertIn("PROMOTE factory", out)
         self.assertIn("projects=a,b", out)
         self.assertIn("y / with pipe", self.run_cli("list", "--global", "--root", b))
+
+
+ARCH = """# ARCHITECTURE
+
+## The parts
+| Id | Part | What it does | Used by | Reads | Writes |
+|---|---|---|---|---|---|
+| web | Web page | takes new customers | Sales person | customer | customer |
+| import | Nightly import | copies old customers | - | - | customer |
+
+## How data moves
+```mermaid
+flowchart LR
+  sales_person(["Sales person"])
+  web["web · Web page"]
+  import["import · Nightly import"]
+  customer[("customer")]
+  sales_person --> web
+  web <--> customer
+  import --> customer
+```
+
+## Walk-through
+<!-- 1. ignored example boxes: nowhere -->
+1. A sales person types a new customer. boxes: sales_person, web
+2. The web page saves it. boxes: web, customer
+3. The import adds old customers each night. boxes: import, customer
+"""
+
+
+def arch_repo(text, database=None):
+    d = tempfile.mkdtemp()
+    files = {"ARCHITECTURE.md": text, "DATABASE.md": database}
+    for name, body in files.items():
+        if body is not None:
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write(body)
+    return d
+
+
+class CheckArchitecture(unittest.TestCase):
+    def test_good_sample_passes(self):
+        self.assertEqual(check_architecture.check(arch_repo(ARCH)), [])
+
+    def test_step_naming_unknown_box_fails_with_line(self):
+        found = check_architecture.check(arch_repo(ARCH.replace("boxes: web, customer", "boxes: web, crm")))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("ARCHITECTURE.md:24:", found[0])
+        self.assertIn("'crm'", found[0])
+        self.assertIn("customer, import, sales_person, web", found[0])
+
+    def test_step_without_boxes_and_missing_section_fail(self):
+        found = check_architecture.check(arch_repo(ARCH.replace(" boxes: sales_person, web", "")))
+        self.assertIn("names no boxes", found[0])
+        found = check_architecture.check(arch_repo(ARCH.split("## Walk-through")[0]))
+        self.assertIn("no '## Walk-through' section", found[0])
+
+    def test_hand_edited_diagram_fails_and_write_redraws_it(self):
+        drifted = ARCH.replace("  import --> customer\n", "  import --> customer\n  web --> crm[(CRM)]\n")
+        d = arch_repo(drifted)
+        found = check_architecture.check(d)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("ARCHITECTURE.md:10: the diagram does not match the parts table", found[0])
+        self.assertIn("--write", found[0])
+        self.assertTrue(check_architecture.write(d))
+        with open(os.path.join(d, "ARCHITECTURE.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), ARCH)
+
+    def test_table_change_makes_diagram_stale(self):
+        found = check_architecture.check(arch_repo(ARCH.replace("| - | customer |", "| customer | customer |")))
+        self.assertIn("does not match the parts table", found[0])
+
+    def test_reads_and_writes_use_database_names(self):
+        self.assertEqual(check_architecture.check(arch_repo(ARCH, "## customer\n- kind: table\n")), [])
+        found = check_architecture.check(arch_repo(ARCH, "## clients\n- kind: table\n"))
+        self.assertTrue(found and all("'customer' is not a block in DATABASE.md" in f for f in found), found)
+
+    def test_bad_and_clashing_ids_fail(self):
+        found = check_architecture.check(arch_repo(ARCH.replace("| web |", "| Web Page |", 1)))
+        self.assertTrue(any("not a short lowercase id" in f for f in found), found)
+        found = check_architecture.check(arch_repo(ARCH.replace("| import |", "| customer |", 1)))
+        self.assertTrue(any("same id as a part" in f for f in found), found)
+
+    def test_boxes_show_their_id(self):
+        lines = check_architecture.draw([(1, {"id": "web", "part": "Web page", "used by": "Sales person",
+                                              "reads": "customer", "writes": "-"})])
+        self.assertIn('  web["web · Web page"]', lines)
+        self.assertIn('  sales_person(["Sales person"])', lines)
+        self.assertIn('  customer[("customer")]', lines)
+
+    def test_limits(self):
+        long_name = ARCH.replace("| Web page |", "| Web page for the sales team |")
+        found = check_architecture.check(arch_repo(long_name))
+        self.assertTrue(any("ARCHITECTURE.md:6: part name has 6 words" in f for f in found), found)
+        bracketed = check_architecture.check(arch_repo(ARCH.replace("| Web page |", "| Web page (FastAPI app) |")))
+        self.assertFalse(any("words" in f for f in bracketed), bracketed)
+        rows = "".join(f"| p{i} | Part {i} | x | - | - | d{i} |\n" for i in range(9))
+        many = ARCH.replace("| import | Nightly import | copies old customers | - | - | customer |\n", rows)
+        d = arch_repo(many)
+        check_architecture.write(d)
+        found = check_architecture.check(d)
+        self.assertTrue(any("10 parts" in f and "at most 8" in f for f in found), found)
+        self.assertTrue(any("boxes" in f and "at most 12" in f for f in found), found)
+        two = ARCH.replace("3. The import adds old customers each night. boxes: import, customer\n", "")
+        found = check_architecture.check(arch_repo(two))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("walk-through has 2 steps -> use 3-7", found[0])
+
+    def test_template_passes(self):
+        with open(os.path.join(ROOT, "templates", "ARCHITECTURE.md"), encoding="utf-8") as f:
+            self.assertEqual(check_architecture.check(arch_repo(f.read())), [])
+
+    def test_cli_exit_codes(self):
+        script = os.path.join(SCRIPTS, "check_architecture.py")
+        ok = subprocess.run([sys.executable, script, arch_repo(ARCH)], capture_output=True, text=True)
+        self.assertEqual((ok.returncode, ok.stdout.strip()), (0, "check_architecture: ok"))
+        bad = subprocess.run([sys.executable, script, tempfile.mkdtemp()], capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1)
+
+
+class DiffSize(unittest.TestCase):
+    def repo(self, added):
+        d = tempfile.mkdtemp()
+        git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+        git("init", "-q", "-b", "main")
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
+        git("checkout", "-q", "-b", "feature")
+        with open(os.path.join(d, "big.py"), "w", encoding="utf-8") as f:
+            f.write("x = 1\n" * added)
+        git("add", ".")
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "work")
+        return d
+
+    def run_size(self, d, base="main", **env):
+        p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "diff_size.py"), base, d],
+                           capture_output=True, text=True, env=dict(os.environ, **env))
+        return p.returncode, p.stdout
+
+    def test_small_diff_passes(self):
+        code, out = self.run_size(self.repo(50))
+        self.assertEqual(code, 0)
+        self.assertIn("50 changed lines", out)
+
+    def test_big_diff_sends_back_to_lazy(self):
+        code, out = self.run_size(self.repo(450))
+        self.assertEqual(code, 1)
+        self.assertIn("450 changed lines", out)
+        self.assertIn("big.py", out)
+        self.assertIn("lazy", out)
+
+    def test_cap_switch_and_bad_base(self):
+        d = self.repo(450)
+        self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="500")[0], 0)
+        self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="0")[0], 0)
+        self.assertEqual(self.run_size(d, PIRATE_DIFF_CAP="100")[0], 1)
+        self.assertEqual(self.run_size(d, base="nope")[0], 2)
 
 
 if __name__ == "__main__":

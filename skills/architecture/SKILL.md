@@ -25,6 +25,8 @@ a `researcher` for wide reads. List: where data **enters** (forms, APIs, imports
 
 ## 2. Two shapes
 Sketch two different designs: module names, their interfaces, which DATABASE.md items each owns.
+Show them as a **comparison**: the same rows in the same order for both, so only the real
+differences stand out, and mark those.
 Pick the one where each piece of data has **one owner**, each task has **one way** to do it, and
 callers need to know the least. For a big or disputed choice, brief 2-3 researchers each with one
 constraint (fewest entry points / most common caller simplest / ports and adapters) and compare.
@@ -43,14 +45,24 @@ constraint (fewest entry points / most common caller simplest / ports and adapte
 - Default stack: FastAPI, SQLAlchemy 2, pydantic v2, Postgres, pytest. Change it only with an ADR.
 
 ## 4. Write ARCHITECTURE.md
+Every picture answers one question, so pick one pattern before drawing: **structure** (what is it
+made of?), **flow** (how does it work? the default for "How data moves"), **comparison** (X or Y?)
+or **metaphor** (what is it like in everyday life?). Never mix two in one picture.
+
 From `${CLAUDE_PLUGIN_ROOT}/templates/ARCHITECTURE.md`. Plain words first, technical names in
-brackets. Every part lists the DATABASE.md items it reads and writes, same names. One Mermaid
-diagram, at most 8 boxes. "Not in this version" names what the customer might expect but won't get.
+brackets. You say *what*; the script draws *where*: fill "The parts" table (id, part, who uses it,
+the DATABASE.md items it reads and writes, same names), then `python3 tools/check_architecture.py
+--write` draws the diagram. Never edit the diagram by hand; change the table and redraw. The check
+holds what a reader takes in at once: at most 8 parts and 12 boxes, part names of 1-4 words. "Not in this version" names what the customer might expect but won't get.
+"Walk-through": 3-7 numbered steps following one record from where it enters to where it leaves,
+one sentence each, ending `boxes: <diagram ids>`. `python3 tools/check_architecture.py` must pass.
 
 ## 5. ADRs
 Write `docs/adr/NNNN-<slug>.md` only when a decision is hard to reverse, would surprise a newcomer,
 and came from a real trade-off. One to three sentences: context, decision, why. Number = highest + 1.
 
 ## 6. Sign-off
-Walk the user through it in five lines they can repeat to the customer. Corrections loop back.
+Read the walk-through steps to the user, one at a time, pointing at the boxes each one names; these
+are the lines they repeat to the customer. Corrections come back naming a box id or a step number:
+change that row of the parts table (or that step), redraw, and show only what changed.
 Record the sign-off date at the top. This is gate G3.
