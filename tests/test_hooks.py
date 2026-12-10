@@ -170,6 +170,28 @@ class BlockSecrets(unittest.TestCase):
         self.assertEqual(self.tool("Grep", pattern="KEY", glob="*.py")[0], 0)
         self.assertEqual(self.tool("Grep", pattern="KEY", glob=".env.example")[0], 0)
 
+    def bash(self, d, cmd):
+        return run_hook("block_secrets.py", {"tool_name": "Bash", "cwd": d, "tool_input": {"command": cmd}})[0]
+
+    def test_review_bypasses_blocked(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("git add -A && git commit -F - <<EOF\nit's done\nEOF",   # heredoc with apostrophe
+                    'echo "$(cat .env)"', 'printf %s "$(< .env)"', 'echo "`cat .env`"',
+                    "cat <<EOF\n$(cat .env)\nEOF",                           # unquoted heredoc runs $()
+                    "time -p cat .env", "command -p cat .env", "env -u X cat .env",
+                    "cp -t /tmp .env", "mv --target-directory=/tmp .env",
+                    "git add -A 2>&1", "git add -A > /dev/null"):
+            self.assertEqual(self.bash(d, cmd), 2, cmd)
+        self.assertEqual(self.tool("Grep", pattern=".", glob="*.{json,key}")[0], 2)
+        self.assertEqual(self.tool("Grep", pattern=".", glob="src/*.{py,txt}")[0], 0)
+
+    def test_review_lookalikes_pass(self):
+        d = git_repo({".env": "KEY=1", "app.py": "x"})
+        for cmd in ("cat x &>.env", "time -p ls", "cp -t /tmp app.py", "git add app.py 2>&1",
+                    "git add app.py && git commit -F - <<EOF\nit's done\nEOF",
+                    "cat <<'EOF' > notes.txt\nit's about .env and $(cat .env)\nEOF"):
+            self.assertEqual(self.bash(d, cmd), 0, cmd)
+
     def test_shell_without_secret_read_passes(self):
         for cmd in ("cat .env.example", "ls -la .env", "cat README.md", "pytest -q",
                     "cat id_rsa.pub", "echo KEY= > .env.sample"):

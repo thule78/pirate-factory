@@ -4,11 +4,14 @@
 - Read/Edit/Write/MultiEdit/NotebookEdit/Grep on a secret path, or a Grep glob that
   would match a secret file name: blocked.
 - Bash commands that read a file (cat, head, grep, cp, `< file` ...) with a secret
-  path argument: blocked. Quotes, comments, `sudo -u x`, `$(...)`, backticks and globs
-  are resolved; a grep pattern and a cp/mv target are not reads. Unparseable commands
-  that name a secret file are blocked.
-- Bash `git add ...`: checked via `git add --dry-run <same args>`; `git commit`:
-  files already staged, with -a/--all also tracked modified files.
+  path argument: blocked. Quotes, comments, `sudo -u x`, `$(...)` and backticks (also
+  inside double quotes and heredocs), heredoc bodies and globs are resolved; a grep
+  pattern and a cp/mv target are not reads. Unparseable commands that name a secret
+  file are blocked.
+- Bash `git add ...`: checked via `git add --dry-run <same args>` (redirects dropped; if
+  that fails, `git add -A --dry-run`); `git commit`: files already staged, with -a/--all
+  also tracked modified files. Pieces of a command that cannot be parsed are checked
+  the same conservative way, so a stray quote never switches the check off.
 
 Limitations: a `cd other/dir && git add .` chain is checked against the session cwd;
 a program that opens the file itself (python, a test run) is not seen; a Grep over a
@@ -48,10 +51,18 @@ PATTERN_OPTS = {"-e", "--regexp", "-f", "--file", "--expression"}     # pattern 
 OPTS_WITH_ARG = {"-e", "--regexp", "-f", "--file", "--expression", "-m", "-A", "-B", "-C", "-d", "-D",
                  "-g", "--glob", "-t", "--type"}
 SOURCES_ONLY = {"cp", "mv", "ln", "scp", "rsync"}                     # the last positional is the target
-WRAPPERS = {"sudo", "command", "env", "xargs", "time", "nice", "nohup", "doas"}
-WRAPPER_OPTS_WITH_ARG = {"-u", "-g", "-h", "-p", "-C", "-n", "-U", "-D", "-I", "-L", "-P", "-s"}
+# Options that take a separate argument, per wrapper (`time -p` and `command -p` take none).
+WRAPPER_OPTS_WITH_ARG = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-U", "-D", "-r", "-t", "-T"}, "doas": {"-u", "-C"},
+    "env": {"-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"}, "nice": {"-n", "--adjustment"},
+    "xargs": {"-I", "-L", "-P", "-s", "-n", "-d", "-E", "-a", "--arg-file", "--delimiter"},
+    "time": {"-f", "-o", "--format", "--output"}, "command": set(), "nohup": set(),
+}
+WRAPPERS = set(WRAPPER_OPTS_WITH_ARG)
+TARGET_OPT = {"cp", "mv", "ln"}                                      # take -t DIR / --target-directory
 OPERATOR = re.compile(r"^[();|&]+$")
-REDIRECT = re.compile(r"^\d*[<>]+&?$")
+REDIRECT = re.compile(r"^(\d*|&)[<>]+&?$")
+HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 ASK = ("Secret values must not enter the conversation. Ask the user how to proceed; they can "
        "share the non-secret part themselves. Do not rename, copy or encode the file to get "
        "around this check.")
@@ -64,17 +75,58 @@ def is_secret(path):
     return any(fnmatch.fnmatch(name, p) for p in SECRET_PATTERNS)
 
 
-def git(args, cwd):
+def git(args, cwd, on_error=()):
+    """stdout lines of a git command; `on_error` (default: no lines) if it fails."""
     try:
         out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
-        return []
-    return out.stdout.splitlines() if out.returncode == 0 else []
+        return list(on_error) if on_error is not None else None
+    if out.returncode != 0:
+        return list(on_error) if on_error is not None else None
+    return out.stdout.splitlines()
+
+
+def strip_heredocs(command):
+    """Drop heredoc bodies (data, not commands). Returns (command, substitutions found in
+    bodies of unquoted heredocs, which the shell does run)."""
+    lines, out, subs, pending = command.split("\n"), [], [], []
+    for line in lines:
+        if pending:
+            dash, quoted, word = pending[0]
+            if (line.lstrip("\t") if dash else line) == word:
+                pending.pop(0)
+            elif not quoted:
+                subs += substitutions(line)
+            continue
+        out.append(line)
+        pending = [(m.group(1), m.group(2), m.group(3)) for m in HEREDOC.finditer(line)]
+    return "\n".join(out), subs
+
+
+def substitutions(text):
+    """Bodies of $(...) and `...` anywhere in text, quoted or not (nested ones included)."""
+    found, i = [], 0
+    while i < len(text):
+        if text.startswith("$(", i):
+            depth, j = 1, i + 2
+            while j < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[j], 0)
+                j += 1
+            found.append(text[i + 2:j - 1] if not depth else text[i + 2:])
+            i += 2
+        elif text[i] == "`":
+            j = text.find("`", i + 1)
+            found.append(text[i + 1:] if j < 0 else text[i + 1:j])
+            i = len(text) if j < 0 else j + 1
+        else:
+            i += 1
+    return found
 
 
 def tokenize(command):
     """Shell-like tokens with quotes respected and comments dropped; operators are own tokens.
     Backticks and $( ) become separators, so the commands inside are checked like any other."""
+    command = strip_heredocs(command)[0]
     lexer = shlex.shlex(command.replace("`", " ; ").replace("\n", " ; "), posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     return list(lexer)
@@ -100,9 +152,13 @@ def strip_prefix(tokens):
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
             tokens = tokens[1:]
         elif os.path.basename(tokens[0]) in WRAPPERS:
+            with_arg = WRAPPER_OPTS_WITH_ARG[os.path.basename(tokens[0])]
             tokens = tokens[1:]
             while tokens and tokens[0].startswith("-"):
-                tokens = tokens[2:] if tokens[0] in WRAPPER_OPTS_WITH_ARG else tokens[1:]
+                if tokens[0] == "--":
+                    tokens = tokens[1:]
+                    break
+                tokens = tokens[2:] if tokens[0] in with_arg else tokens[1:]
         else:
             return tokens
     return tokens
@@ -120,6 +176,7 @@ def read_targets(tokens):
     """Arguments the command reads as files, by what each reader does with its arguments."""
     name, args = os.path.basename(tokens[0]), tokens[1:]
     reads, positional, skip_next, after_redirect, pattern_by_opt = [], [], False, False, False
+    target_by_opt = False
     for i, tok in enumerate(args):
         if skip_next:
             skip_next = False
@@ -129,6 +186,11 @@ def read_targets(tokens):
             after_redirect = False
         elif REDIRECT.match(tok):
             after_redirect = True
+        elif name in TARGET_OPT and (tok in ("-t", "--target-directory")
+                                     or tok.startswith("--target-directory=")
+                                     or (tok.startswith("-t") and not tok.startswith("--"))):
+            target_by_opt = True
+            skip_next = tok in ("-t", "--target-directory")
         elif tok.startswith("-") and tok != "-":
             opt = tok.split("=", 1)[0]
             pattern_by_opt |= opt in PATTERN_OPTS or (opt.startswith("-e") and not opt.startswith("--"))
@@ -139,7 +201,7 @@ def read_targets(tokens):
         return []
     if name in PATTERN_FIRST and not pattern_by_opt:
         positional = positional[1:]
-    if name in SOURCES_ONLY:
+    if name in SOURCES_ONLY and not target_by_opt:
         positional = positional[:-1]
     return reads + positional
 
@@ -150,7 +212,11 @@ def redirect_reads(tokens):
             if REDIRECT.match(tok) and "<" in tok and tok.lstrip("0123456789") not in ("<<", "<<<")]
 
 
-def check_reads(command, cwd):
+def check_reads(command, cwd, depth=0):
+    if depth < 5:  # commands run by $(...) / `...`, even inside double quotes or heredocs
+        stripped, in_heredocs = strip_heredocs(command)
+        for inner in substitutions(stripped) + in_heredocs:
+            check_reads(inner, cwd, depth + 1)
     try:
         parsed = list(segments(command))
     except ValueError:  # unbalanced quotes: be safe, look at every word
@@ -183,17 +249,33 @@ def check_file_tool(tool_input):
         block(f"{path} is a secret file.\n{ASK}")
     pattern = os.path.basename((tool_input.get("glob") or "").rstrip("/"))
     if pattern:
-        hits = [s for s in SAMPLES if fnmatch.fnmatch(s, pattern) and is_secret(s)]
+        hits = [s for s in SAMPLES for p in braces(pattern) if fnmatch.fnmatch(s, p) and is_secret(s)]
         if hits:
             block(f"the glob {tool_input['glob']} would search secret files (e.g. {hits[0]}).\n{ASK}")
+
+
+def braces(pattern):
+    """Expand {a,b} groups the way ripgrep globs do: *.{json,key} -> *.json, *.key."""
+    m = re.search(r"\{([^{}]*)\}", pattern)
+    if not m:
+        return [pattern]
+    return [x for alt in m.group(1).split(",") for x in braces(pattern[:m.start()] + alt + pattern[m.end():])]
 
 
 def check_git(command, cwd):
     candidates = set()
     try:
         parsed = list(segments(command))
-    except ValueError:
-        return
+    except ValueError:  # check each piece alone; a git piece that still fails is checked broadly
+        parsed = []
+        for piece in re.split(r"\n|&&|\|\||[;|&]", strip_heredocs(command)[0]):
+            try:
+                parsed += list(segments(piece))
+            except ValueError:
+                m = re.search(r"\bgit\b.*?\b(add|commit)\b(.*)", piece)
+                if m:
+                    candidates.update(staged_by(["git", m.group(1)] + (
+                        ["-A"] if m.group(1) == "add" else re.findall(r"(?<!\S)-\S+", m.group(2))), cwd))
     for tokens in parsed:
         tokens = strip_prefix(tokens)
         if len(tokens) >= 2 and tokens[0] == "git":
@@ -217,7 +299,11 @@ def staged_by(tokens, cwd):
         return candidates
     sub, args = tokens[i], tokens[i + 1:]
     if sub == "add":
-        for line in git(["add", "--dry-run", *args], cwd):
+        args = drop_redirects(args)
+        lines = git(["add", "--dry-run", *args], cwd, on_error=None)
+        if lines is None:  # the dry run failed: check what `git add -A` would stage instead
+            lines = git(["add", "--dry-run", "-A"], cwd)
+        for line in lines:
             m = re.match(r"^add '(.+)'$", line)
             if m:
                 candidates.add(m.group(1))
@@ -227,6 +313,20 @@ def staged_by(tokens, cwd):
                for a in args):
             candidates.update(git(["diff", "--name-only"], cwd))
     return candidates
+
+
+def drop_redirects(args):
+    """Arguments without redirects (`2>&1`, `> /dev/null`), which are not pathspecs."""
+    out, i = [], 0
+    while i < len(args):
+        if REDIRECT.match(args[i]):
+            if out and out[-1].isdigit():
+                out.pop()
+            i += 2  # the operator and its target (a file, or a descriptor like 1)
+            continue
+        out.append(args[i])
+        i += 1
+    return out
 
 
 data = read_hook_input()
