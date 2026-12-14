@@ -50,6 +50,8 @@ Tidy-ups happen after green, never mixed into a red step.
 - Every acceptance criterion has a test, or a command whose output shows it.
 - `python3 tools/check_database.py` passes when data changed.
 - Small commits, each green on its own: `type(scope): subject`.
+- Nothing stray committed: `git status --short` before each commit shows only intended files
+  (no `*-E` from `sed -i -E` on macOS, no egg-info, no caches).
 - Final message:
 ```
 WORKTREE: <path>

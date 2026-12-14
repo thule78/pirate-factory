@@ -20,6 +20,10 @@ The lazy ladder first: grep the repo, check stdlib and pyproject before writing 
 Data rules from DATABASE.md are never cut: contracts at the edge, history by arrival time, one
 function per metric, access filtered per role.
 
+Edit files with Edit/Write, or `perl -pi -e` for a mechanical rename. Never `sed -i -E` or `sed -i -r`:
+BSD/macOS sed takes the flag as the backup suffix and leaves `file-E` copies. Before each commit,
+`git status --short` shows only the files you meant to change; stage them by name, never `git add -A`.
+
 A hook runs the project's test and typecheck commands when you stop; it sends you back while they
 fail (up to 3 times). Finish with exactly the report block from the build skill, starting with
 `WORKTREE: <path>` and ending with the status lines:
