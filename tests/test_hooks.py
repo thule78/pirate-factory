@@ -100,6 +100,11 @@ class StopGate(unittest.TestCase):
         d = self.repo("true")
         self.assertEqual(run_hook("stop_gate.py", self.payload(d))[1], "")
 
+    def test_command_in_backticks_runs_as_the_command(self):
+        # bad: `echo Success: ok` ran as shell command substitution, then "Success:" as a command (exit 127)
+        d = self.repo("`echo Success: ok`")
+        self.assertEqual(run_hook("stop_gate.py", self.payload(d))[1], "")
+
     def test_blocked_status_skips_gate(self):
         d = self.repo("false")
         self.assertEqual(run_hook("stop_gate.py", self.payload(d, "STATUS: BLOCKED need a decision"))[1], "")

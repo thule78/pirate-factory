@@ -65,6 +65,8 @@ def load_factory_config(repo_root):
         m = inside and re.match(r"^\s*-\s*(paths|test|typecheck)\s*:\s*(.*)$", line)
         if m:
             value = m.group(2).strip()
+            if len(value) > 1 and value[0] == value[-1] == "`":  # markdown code span: the command inside it
+                value = value[1:-1].strip()
             if not value or "<" in value:
                 continue
             if m.group(1) == "paths":
