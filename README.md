@@ -34,9 +34,9 @@ Every table, document and metric answers four questions, each backed by code tha
 | Who | What |
 |---|---|
 | chief (skill, main session) | talks to you, runs gates, briefs staff, keeps `docs/wiki/` memory |
-| builder (Sonnet) | one ticket, test-first, reuse ladder before new code |
+| builder (Sonnet) | one ticket, test-first, reuse ladder before new code; commits only the files it meant to change |
 | validator (Opus, read-only) | proves the ticket on the real code; data rules; safety fact |
-| researcher (Sonnet, read-only) | code maps, reuse scans, one review axis, design options |
+| researcher (Sonnet, read-only) | code maps, reuse scans, open-source surveys, one review axis, design options |
 | writer (Sonnet) | questionnaires and sign-off summaries for non-technical customers |
 | learner (Opus) | turns a repeated mistake into a proven check |
 
@@ -46,6 +46,19 @@ decision) instead of re-sending the same brief.
 
 Every stage skill can also be used alone: `/pirate-factory:debug`, `:review`, `:lazy`,
 `:delusional`, `:verify`, `:learn`, and so on.
+
+## The reuse ladder
+
+Before writing code, builders (and `/lazy`) climb a ladder and stop at the first rung that works:
+does it need to exist → already in the repo → Python stdlib → an installed dependency →
+**solved in open source** → one clear line → the minimum code that works.
+
+The open-source rung is only for unfamiliar or complex features (a parser, sync, retries,
+scheduling, auth, a file format, a real algorithm). A researcher compares 2-3 GitHub projects on
+approach, license, last release, open issues and what they would pull in. The chief then
+**adopts** one as a dependency (recorded as an ADR), **borrows** the approach (own code, credited),
+or **writes our own** with a one-line reason. GPL, AGPL or unlicensed code goes to you first. The
+architecture stage runs the same survey before sketching its two design shapes.
 
 ## Learning loop
 
@@ -67,7 +80,7 @@ are capped at 100 lines by a hook.
 | `block_secrets` | every session | blocks reading .env, keys and credentials (Read, Edit, Write, Grep, and shell reads like `cat`, `grep`, `cp`, `< file`) and `git add`/`commit` of them; `.env.example` and `*.pub` pass |
 | `guard_writes` | every session | blocks a CLAUDE.md or AGENTS.md over 100 lines (checked before Write/Edit and after every Bash command) |
 | `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
-| `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max) |
+| `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max); commands come from the `## Factory` section of the project's CLAUDE.md (`- test:`, `- typecheck:`, plain or in backticks) |
 
 **Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
 (`"env": {"PIRATE_LINE_CAP": "200"}`). A number changes the cap; `0` turns it off. If your existing
