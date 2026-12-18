@@ -1,6 +1,6 @@
 ---
 name: lazy
-description: Solve the whole problem with the least new code - scope first, then the reuse ladder (does it need to exist, already in the repo, stdlib, installed dependency, one line, minimum), delete before adding, mark shortcuts. Used by builders and the reuse scan; also /lazy on any change.
+description: Solve the whole problem with the least new code - scope first, then the reuse ladder (does it need to exist, already in the repo, stdlib, installed dependency, open source, one line, minimum), delete before adding, mark shortcuts. Used by builders and the reuse scan; also /lazy on any change.
 disable-model-invocation: true
 ---
 
@@ -22,8 +22,14 @@ that stop working. That list is the scope. Extra features are not.
 3. **Python stdlib?** pathlib, dataclasses, enum, itertools, functools, json, csv, sqlite3,
    zoneinfo, datetime. A house helper beats stdlib.
 4. **Already installed?** Check pyproject. Never add a dependency to save a few lines.
-5. **One clear line?** One line.
-6. **Otherwise** the minimum code that works.
+5. **Solved in open source?** Only for an unfamiliar or complex feature (a parser, sync, retries,
+   scheduling, auth, a file format, a real algorithm). A `researcher` compares 2-3 GitHub projects:
+   approach and architecture, license (MIT/BSD/Apache fine; GPL/AGPL/none → ask the user), last
+   release and open issues, what it would pull in. Then pick one: **adopt** it as a dependency
+   (ADR), **borrow** the approach (own code, credited in a comment), or **write our own** with
+   the reason in one line.
+6. **One clear line?** One line.
+7. **Otherwise** the minimum code that works.
 
 Write what you found in your report: `reused: <thing>` or `nothing found, wrote <thing> (<n> lines)`.
 

@@ -4,7 +4,7 @@
 **Blocked by:** <NN, NN | none>
 **Status:** ready
 **Data:** <DATABASE.md items this ticket reads or writes, or none>
-**Reuse:** <existing modules, helpers or installed libraries the reuse scan found, or "nothing found">
+**Reuse:** <existing modules, helpers, installed libraries or open-source projects (adopt or borrow, license) the reuse scan found, or "nothing found">
 
 ## Acceptance criteria
 - [ ] <observable behaviour, checkable by a test or a command>

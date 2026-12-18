@@ -24,6 +24,9 @@ a `researcher` for wide reads. List: where data **enters** (forms, APIs, imports
 **stored**, where it **leaves** (pages, exports, other systems), and who acts on it.
 
 ## 2. Two shapes
+For a part that is unfamiliar or complex, first brief a `researcher` with rung 5 of
+`../lazy/SKILL.md`: how 2-3 open-source projects solve it, their architecture, license and
+trade-offs. The best fit may become one of the two shapes; adopting it is an ADR.
 Sketch two different designs: module names, their interfaces, which DATABASE.md items each owns.
 Show them as a **comparison**: the same rows in the same order for both, so only the real
 differences stand out, and mark those.
