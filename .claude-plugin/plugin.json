@@ -1,6 +1,6 @@
 {
   "name": "pirate-factory",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Data-first Python software factory: a chief of staff grills the idea, audits the data (DATABASE.md), agrees the architecture (ARCHITECTURE.md), plans small tickets, and runs lazy builders and an independent validator, learning a rule from every mistake that repeats.",
   "author": {
     "name": "thule78"
