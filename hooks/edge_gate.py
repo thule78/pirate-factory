@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""SubagentStop (validator): a risky ticket's report must account for all six edge-case groups.
+
+The verify skill asks the validator to walk Empty, Limits, Time and order, Permissions, Bad data
+and History on every risky ticket and to report them on an `EDGE CASES` line. This gate sends the
+validator back when the line is missing or leaves a group out. A ticket counts as risky when its
+file (found from `TICKET:` in the report and `tickets:` in .pirate/state.md) has `**Risk:** risky`.
+Skipped when the validator stops on purpose (STATUS: BLOCKED or NEEDS_CONTEXT). Blocks at most
+MAX_BLOCKS times per agent.
+"""
+
+import glob
+import json
+import os
+import re
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import agent_role, read_hook_input, read_state, state_field  # noqa: E402
+
+MAX_BLOCKS = 2
+GROUPS = ("Empty", "Limits", "Time and order", "Permissions", "Bad data", "History")
+
+
+def ticket_is_risky(root, state_text, ticket):
+    tickets_dir = state_field(state_text, "tickets")
+    if not tickets_dir or not ticket:
+        return False
+    base = glob.escape(os.path.join(root, tickets_dir, ticket))
+    for path in sorted(glob.glob(base + ".md") + glob.glob(base + "-*.md")):
+        with open(path, encoding="utf-8") as f:
+            return bool(re.search(r"\*\*Risk:\*\*\s*risky\b", f.read(), flags=re.IGNORECASE))
+    return False
+
+
+def missing_groups(message):
+    """Groups the EDGE CASES part of the report doesn't name; all of them when there is no such part."""
+    m = re.search(r"^\s*EDGE CASES\b(.*?)(?=^\s*[A-Z][A-Z ]+:|\Z)", message, flags=re.MULTILINE | re.DOTALL)
+    if not m:
+        return list(GROUPS)
+    part = m.group(1).lower()
+    return [g for g in GROUPS if g.lower() not in part]
+
+
+def main():
+    data = read_hook_input()
+    if agent_role(data) != "validator":
+        return
+    message = data.get("last_assistant_message") or ""
+    if re.search(r"STATUS:\s*(BLOCKED|NEEDS_CONTEXT)", message):
+        return
+    root, state_text = read_state(data.get("cwd") or os.getcwd())
+    ticket = re.search(r"^\s*TICKET:\s*(\S+)", message, flags=re.MULTILINE)
+    if state_text is None or not ticket_is_risky(root, state_text, ticket.group(1) if ticket else ""):
+        return
+    missing = missing_groups(message)
+    if not missing:
+        return
+    agent_id = re.sub(r"[^A-Za-z0-9_-]", "_", data.get("agent_id") or "unknown")
+    counter = os.path.join(tempfile.gettempdir(), f"pirate-factory-edgegate-{agent_id}")
+    try:
+        with open(counter, encoding="utf-8") as f:
+            blocks = int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        blocks = 0
+    if blocks >= MAX_BLOCKS:
+        return
+    with open(counter, "w", encoding="utf-8") as f:
+        f.write(str(blocks + 1))
+    print(json.dumps({"decision": "block", "reason": (
+        f"pirate-factory edge gate ({blocks + 1}/{MAX_BLOCKS}): this ticket is risky, and the report's "
+        f"EDGE CASES line does not cover: {', '.join(missing)}. For each, run one concrete input through "
+        "the changed code (scratch test under /tmp) or say why it can't happen in this slice, then "
+        "report again with `EDGE CASES (risky): <group → input → result>, can't happen: <group: why>`.")}))
+
+
+main()
+sys.exit(0)

@@ -102,6 +102,7 @@ are capped at 100 lines by a hook.
 | `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
 | `size_guard` | every session | blocks a whole-file Read or bare `cat` of a text file over 256 KB and says how to read a part (`PIRATE_READ_CAP_KB`, `0` off) |
 | `waste_report` | every session and agent, at stop | names habits that waste context (a file re-read unchanged, a failed command re-run as-is, a search that floods, tests run after docs-only edits); never blocks; logs counts to `.pirate/waste.tsv` during a run |
+| `edge_gate` | validator only | on a risky ticket, can't finish until its `EDGE CASES` line covers all six edge-case groups (ran, or why it can't happen); 2 bounces max |
 | `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max); commands come from the `## Factory` section of the project's CLAUDE.md (`- test:`, `- typecheck:`, plain or in backticks) |
 
 **Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
