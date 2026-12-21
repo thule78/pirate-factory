@@ -370,3 +370,43 @@ class WasteReport(unittest.TestCase):
         self.assertEqual(run_hook("waste_report.py", payload)[1].strip(), "")
         with open(os.path.join(root, ".pirate", "waste.tsv")) as f:
             self.assertIn("reread=1", f.read())
+
+
+class EdgeGate(unittest.TestCase):
+    FULL = ("VERDICT: PASS\nTICKET: 15\nEDGE CASES (risky): Empty → trip with no earlier version → changed; "
+            "Time and order → same-time versions → newest wins; History → edit after write → changed; "
+            "can't happen: Limits: no sizes here; Permissions: no roles in write; Bad data: contracts parse first\n"
+            "SAFETY FACT: x\nSTATUS: DONE\nSUMMARY: s\nCONCERNS: none\n")
+
+    def repo(self, risk):
+        return git_repo({".pirate/state.md": "feature: f   base: main\nspec: s   tickets: docs/tickets/f/\n",
+                         "docs/tickets/f/15-thing.md": f"# 15\n**Risk:** {risk} - reason\n"})
+
+    def call(self, root, message, agent="pirate-factory:validator"):
+        return run_hook("edge_gate.py", {"agent_type": agent, "cwd": root, "agent_id": f"t{id(message)}{root[-6:]}",
+                                         "last_assistant_message": message})
+
+    def test_full_report_on_risky_ticket_passes(self):
+        self.assertEqual(self.call(self.repo("risky"), self.FULL)[1].strip(), "")
+
+    def test_missing_line_or_group_sends_validator_back(self):
+        root = self.repo("risky")
+        out = json.loads(self.call(root, self.FULL.replace("History → edit after write → changed; ", ""))[1])
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("does not cover: History", out["reason"])
+        no_line = "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
+        self.assertIn("Empty, Limits", json.loads(self.call(root, no_line)[1])["reason"])
+
+    def test_other_tiers_roles_and_deliberate_stops_pass(self):
+        no_line = "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
+        self.assertEqual(self.call(self.repo("standard"), no_line)[1].strip(), "")
+        self.assertEqual(self.call(self.repo("risky"), no_line, agent="pirate-factory:builder")[1].strip(), "")
+        self.assertEqual(self.call(self.repo("risky"), "TICKET: 15\nSTATUS: BLOCKED\n")[1].strip(), "")
+
+    def test_gives_up_after_two_blocks(self):
+        root, msg = self.repo("risky"), "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
+        payload = {"agent_type": "validator", "cwd": root, "agent_id": "same-agent-" + root[-6:],
+                   "last_assistant_message": msg}
+        outs = [run_hook("edge_gate.py", payload)[1].strip() for _ in range(3)]
+        self.assertTrue(outs[0] and outs[1])
+        self.assertEqual(outs[2], "")

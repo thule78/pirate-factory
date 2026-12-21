@@ -1,5 +1,5 @@
 {
-  "description": "pirate-factory: resume the chief after compaction, brief builder/validator, block reading or committing secrets, keep researcher/validator read-only, cap CLAUDE.md/AGENTS.md at 100 lines, gate builder finish on tests, stop whole-file reads over 256 KB, report context-wasting habits at stop",
+  "description": "pirate-factory: resume the chief after compaction, brief builder/validator, block reading or committing secrets, keep researcher/validator read-only, cap CLAUDE.md/AGENTS.md at 100 lines, gate builder finish on tests, stop whole-file reads over 256 KB, report context-wasting habits at stop, make a risky ticket's validator report all six edge-case groups",
   "hooks": {
     "SessionStart": [
       {
@@ -91,6 +91,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/waste_report.py\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/edge_gate.py\"",
+            "timeout": 15
           }
         ]
       }
