@@ -4,7 +4,8 @@
 The verify skill asks the validator to walk Empty, Limits, Time and order, Permissions, Bad data
 and History on every risky ticket and to report them on an `EDGE CASES` line. This gate sends the
 validator back when the line is missing or leaves a group out. A ticket counts as risky when its
-file (found from `TICKET:` in the report and `tickets:` in .pirate/state.md) has `**Risk:** risky`.
+row in the .pirate/state.md table says `risky`, or its file (found from `TICKET:` in the report and
+`tickets:` in state) has `**Risk:** risky`. `TICKET: 15` matches `15` and `15-<title>`.
 Skipped when the validator stops on purpose (STATUS: BLOCKED or NEEDS_CONTEXT). Blocks at most
 MAX_BLOCKS times per agent.
 """
@@ -17,15 +18,25 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import agent_role, read_hook_input, read_state, state_field  # noqa: E402
+from common import agent_role, final_report, read_hook_input, read_state, state_field, ticket_cells  # noqa: E402
 
 MAX_BLOCKS = 2
 GROUPS = ("Empty", "Limits", "Time and order", "Permissions", "Bad data", "History")
 
 
+def same_ticket(name, ticket):
+    return name == ticket or name.startswith(ticket + "-")
+
+
 def ticket_is_risky(root, state_text, ticket):
+    ticket = os.path.splitext(os.path.basename(ticket))[0]
+    if not ticket:
+        return False
+    if any(same_ticket(cells[0], ticket) and "risky" in (c.lower() for c in cells[1:])
+           for cells in ticket_cells(state_text)):
+        return True
     tickets_dir = state_field(state_text, "tickets")
-    if not tickets_dir or not ticket:
+    if not tickets_dir:
         return False
     base = glob.escape(os.path.join(root, tickets_dir, ticket))
     for path in sorted(glob.glob(base + ".md") + glob.glob(base + "-*.md")):
@@ -47,7 +58,7 @@ def main():
     data = read_hook_input()
     if agent_role(data) != "validator":
         return
-    message = data.get("last_assistant_message") or ""
+    message = final_report(data)
     if re.search(r"STATUS:\s*(BLOCKED|NEEDS_CONTEXT)", message):
         return
     root, state_text = read_state(data.get("cwd") or os.getcwd())

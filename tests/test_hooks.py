@@ -403,6 +403,30 @@ class EdgeGate(unittest.TestCase):
         self.assertEqual(self.call(self.repo("risky"), no_line, agent="pirate-factory:builder")[1].strip(), "")
         self.assertEqual(self.call(self.repo("risky"), "TICKET: 15\nSTATUS: BLOCKED\n")[1].strip(), "")
 
+    def test_tier_only_in_state_table_still_counts(self):
+        """Tickets written before the Risk: line existed: the chief keeps the tier in state."""
+        root = git_repo({".pirate/state.md": "feature: f\nspec: s   tickets: docs/tickets/f/\n"
+                         "| ticket | status | risk | rounds | notes |\n|---|---|---|---|---|\n"
+                         "| 15-approve-toggle | validating | risky | 1 | |\n"
+                         "| 16-other | validating | standard | 1 | was risky once |\n",
+                         "docs/tickets/f/15-approve-toggle.md": "# 15\nno risk line\n",
+                         "docs/tickets/f/16-other.md": "# 16\n"})
+        out = json.loads(self.call(root, "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n")[1])
+        self.assertEqual(out["decision"], "block")
+        self.assertEqual(self.call(root, "VERDICT: PASS\nTICKET: 16-other\nSTATUS: DONE\n")[1].strip(), "")
+        self.assertEqual(self.call(root, self.FULL)[1].strip(), "")
+
+    def test_report_handed_back_by_tool_call_is_read_from_the_agent_transcript(self):
+        """Agents can deliver the report through SubagentHandback; the last plain message is then empty."""
+        session = tempfile.mkdtemp()
+        os.makedirs(os.path.join(session, "s1", "subagents"))
+        with open(os.path.join(session, "s1", "subagents", "agent-v1.jsonl"), "w") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "h",
+                    "name": "SubagentHandback", "input": {"message": "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"}}]}}) + "\n")
+        payload = {"agent_type": "pirate-factory:validator", "cwd": self.repo("risky"), "agent_id": "v1",
+                   "transcript_path": os.path.join(session, "s1.jsonl"), "last_assistant_message": ""}
+        self.assertEqual(json.loads(run_hook("edge_gate.py", payload)[1])["decision"], "block")
+
     def test_gives_up_after_two_blocks(self):
         root, msg = self.repo("risky"), "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
         payload = {"agent_type": "validator", "cwd": root, "agent_id": "same-agent-" + root[-6:],

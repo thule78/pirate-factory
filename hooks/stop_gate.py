@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import BUILDER_ROLES, agent_role, git_toplevel, load_factory_config, read_hook_input  # noqa: E402
+from common import BUILDER_ROLES, agent_role, final_report, git_toplevel, load_factory_config, read_hook_input  # noqa: E402
 
 MAX_BLOCKS = 3
 TIMEOUT_S = 600
@@ -26,7 +26,7 @@ data = read_hook_input()
 if agent_role(data) not in BUILDER_ROLES:
     sys.exit(0)
 
-message = data.get("last_assistant_message") or ""
+message = final_report(data)
 if re.search(r"STATUS:\s*(BLOCKED|NEEDS_CONTEXT|OUT_OF_SCOPE)", message):
     sys.exit(0)
 
