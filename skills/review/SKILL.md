@@ -61,5 +61,6 @@ Must fix: 2. ...   Should fix: 3. ...   Nice to have: 4. ...
 5. <decision, signed where> - <concern + proof> - <trade-off> - options: keep | change | defer
 Not checked: <what you didn't read>
 ```
-Must-fix findings go to a fresh builder as `FIX:` (one round), then the validator. Record each
+Must-fix findings are fixed as `FIX:` (one round) by the chief, or by a builder for a risky one,
+then checked again by the validator that already knows the branch. Record each
 must-fix with `mistakes.py add`.

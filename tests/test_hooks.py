@@ -295,3 +295,78 @@ class BriefStaff(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SizeGuard(unittest.TestCase):
+    def setUp(self):
+        self.d = git_repo({"big.log": "x" * (300 * 1024), "small.txt": "hi\n", "pic.png": "x" * (300 * 1024)})
+
+    def call(self, tool, args, **env):
+        return run_hook("size_guard.py", {"tool_name": tool, "cwd": self.d, "tool_input": args}, **env)
+
+    def test_whole_read_of_big_text_file_blocked(self):
+        code, _, err = self.call("Read", {"file_path": os.path.join(self.d, "big.log")})
+        self.assertEqual(code, 2)
+        self.assertIn("300 KB", err)
+
+    def test_ranged_read_small_file_and_binary_allowed(self):
+        self.assertEqual(self.call("Read", {"file_path": os.path.join(self.d, "big.log"), "limit": 50})[0], 0)
+        self.assertEqual(self.call("Read", {"file_path": os.path.join(self.d, "small.txt")})[0], 0)
+        self.assertEqual(self.call("Read", {"file_path": os.path.join(self.d, "pic.png")})[0], 0)
+
+    def test_bare_cat_blocked_but_piped_cat_allowed(self):
+        self.assertEqual(self.call("Bash", {"command": "cat big.log"})[0], 2)
+        self.assertEqual(self.call("Bash", {"command": "cat big.log | tail -n 5"})[0], 0)
+
+    def test_cap_switch(self):
+        whole = {"file_path": os.path.join(self.d, "big.log")}
+        self.assertEqual(self.call("Read", whole, PIRATE_READ_CAP_KB="0")[0], 0)
+        self.assertEqual(self.call("Read", whole, PIRATE_READ_CAP_KB="512")[0], 0)
+
+
+def transcript(calls):
+    """A JSONL transcript from [(name, input, result, is_error)]; each call written twice, as resumes do."""
+    fd, path = tempfile.mkstemp(suffix=".jsonl")
+    with os.fdopen(fd, "w") as f:
+        for i, (name, args, result, err) in enumerate(calls):
+            use = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"t{i}", "name": name, "input": args}]}}
+            res = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": result, "is_error": err}]}}
+            f.write(json.dumps(use) + "\n" + json.dumps(res) + "\n" + json.dumps(use) + "\n")
+    return path
+
+
+class WasteReport(unittest.TestCase):
+    def report(self, calls, root=None):
+        root = root or git_repo({"a.py": ""})
+        code, out, _ = run_hook("waste_report.py", {"transcript_path": transcript(calls), "cwd": root})
+        self.assertEqual(code, 0)
+        return json.loads(out)["systemMessage"] if out.strip() else ""
+
+    def test_clean_session_is_silent(self):
+        self.assertEqual(self.report([("Read", {"file_path": "/r/a.py"}, "x", False),
+                                      ("Edit", {"file_path": "/r/a.py"}, "ok", False),
+                                      ("Read", {"file_path": "/r/a.py"}, "x", False)]), "")
+
+    def test_each_pattern_counted_once_despite_duplicate_entries(self):
+        msg = self.report([
+            ("Read", {"file_path": "/r/a.py"}, "x", False),
+            ("Read", {"file_path": "/r/a.py"}, "x", False),
+            ("Bash", {"command": "pytest -q"}, "1 failed", True),
+            ("Bash", {"command": "pytest -q"}, "1 failed", True),
+            ("Edit", {"file_path": "/r/README.md"}, "ok", False),
+            ("Bash", {"command": "pytest -q"}, "ok", False),
+            ("Grep", {"pattern": "def"}, "y" * 40000, False),
+        ])
+        for want in ("1x a file read twice", "1x a failed command", "1x the test suite run after docs-only",
+                     "1x a search that returned a flood"):
+            self.assertIn(want, msg)
+
+    def test_reports_only_new_findings_and_logs_when_factory_runs(self):
+        root = git_repo({".pirate/state.md": "feature: x\n"})
+        calls = [("Read", {"file_path": "/r/a.py"}, "x", False), ("Read", {"file_path": "/r/a.py"}, "x", False)]
+        path = transcript(calls)
+        payload = {"transcript_path": path, "cwd": root, "agent_type": "pirate-factory:builder"}
+        self.assertIn("(builder)", run_hook("waste_report.py", payload)[1])
+        self.assertEqual(run_hook("waste_report.py", payload)[1].strip(), "")
+        with open(os.path.join(root, ".pirate", "waste.tsv")) as f:
+            self.assertIn("reread=1", f.read())
