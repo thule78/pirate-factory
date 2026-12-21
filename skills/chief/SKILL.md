@@ -48,7 +48,8 @@ Pick from the argument; none given → `standard`. Write the mode in state. The 
 | `--interactive` | Also stop after each ticket merges: what changed, what's next. |
 
 ## Risk tiers
-Every ticket gets a tier at stage 4 (the `Risk:` line); the user sees it at G4. Highest match wins.
+Every ticket gets a tier at stage 4: its `Risk:` line (add one to an older ticket) and the state
+table's risk column; the user sees it at G4. Highest match wins.
 | Tier | When | Who builds | Independent check |
 |---|---|---|---|
 | `risky` | touches a DATABASE.md item (contract, history, metric, access), money, secrets, deleting data, an outside service | `builder` in a worktree | `validator` per ticket |

@@ -37,6 +37,40 @@ def agent_role(hook_input):
     return (hook_input.get("agent_type") or "").split(":")[-1] or None
 
 
+def agent_transcript(hook_input):
+    """Path of the stopping agent's own transcript: given directly, or <session>/subagents/agent-<id>.jsonl."""
+    path = hook_input.get("agent_transcript_path")
+    if path:
+        return path
+    main, agent_id = hook_input.get("transcript_path") or "", hook_input.get("agent_id") or ""
+    if not main or not agent_id:
+        return ""
+    return os.path.join(os.path.splitext(main)[0], "subagents", f"agent-{agent_id}.jsonl")
+
+
+def final_report(hook_input):
+    """The agent's report: the last SubagentHandback message in its transcript, else its last message.
+
+    Agents may deliver their report through a hand-back tool call, so the plain last message can be empty.
+    """
+    report = ""
+    try:
+        with open(agent_transcript(hook_input), encoding="utf-8") as f:
+            for line in f:
+                if '"SubagentHandback"' not in line:
+                    continue
+                try:
+                    content = (json.loads(line).get("message") or {}).get("content") or []
+                except ValueError:
+                    continue
+                for c in content:
+                    if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "SubagentHandback":
+                        report = (c.get("input") or {}).get("message") or report
+    except OSError:
+        pass
+    return report or hook_input.get("last_assistant_message") or ""
+
+
 def git_toplevel(start):
     try:
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start,
@@ -92,8 +126,8 @@ def state_field(text, name):
     return m.group(1) if m else ""
 
 
-def ticket_rows(text):
-    """[(ticket, status)] from the ticket table in .pirate/state.md, header rows skipped."""
+def ticket_cells(text):
+    """Every cell of each row in the ticket table of .pirate/state.md, header rows skipped."""
     rows = []
     for line in text.splitlines():
         if not line.lstrip().startswith("|"):
@@ -101,5 +135,10 @@ def ticket_rows(text):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) < 2 or cells[0].lower() == "ticket" or set(cells[0]) <= set("-: "):
             continue
-        rows.append((cells[0], cells[1].lower()))
+        rows.append(cells)
     return rows
+
+
+def ticket_rows(text):
+    """[(ticket, status)] from the ticket table in .pirate/state.md, header rows skipped."""
+    return [(cells[0], cells[1].lower()) for cells in ticket_cells(text)]
