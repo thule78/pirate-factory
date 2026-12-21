@@ -6,13 +6,13 @@ tickets, and runs a staff of agents that build lazily and prove their work. When
 twice, it becomes a rule, ideally one the code enforces.
 
 ```
-/pirate-factory:chief "idea"
+/pirate-factory:chief "idea" [--fast | --auto | --interactive]
   0 setup          CLAUDE.md, tools/check_database.py, .pirate/ state
   1 grill          rounds of questions + recommended answers, CONTEXT.md   → G1
   2 data           DATABASE.md: the 4 data-audit questions, customer signs  → G2
   3 architecture   ARCHITECTURE.md in plain words, customer signs, ADRs     → G3
-  4 plan           spec + thin tickets, each with a reuse scan              → G4
-  5 build          builder (worktree, test-first, lazy) → validator, max 2 fix rounds
+  4 plan           spec + few whole tickets, each with a risk tier          → G4
+  5 build          by tier: light → chief builds; risky → builder + validator
   6 review+learn   two-axis proof-only review, mistakes → rules           → G5 → merge
 ```
 
@@ -43,6 +43,26 @@ Every table, document and metric answers four questions, each backed by code tha
 Every agent ends its report with `STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`, a
 summary and concerns. The chief reacts to the status (more context, a smaller ticket, the user's
 decision) instead of re-sending the same brief.
+
+## Fast by default: risk tiers and modes
+
+Each ticket gets a risk tier at planning, approved at G4:
+
+| Tier | When | Built by | Checked by |
+|---|---|---|---|
+| light | everything not below | the chief, in its own session | the chief runs tests + typecheck |
+| standard | crosses modules or changes a public interface | the chief, or a builder when two can run apart | one validator for the whole branch |
+| risky | data contracts, history, metrics, access, money, secrets, deleting data, outside services | a builder in a worktree | a validator per ticket |
+
+A fix round continues the same agent instead of starting a fresh one, and the learner runs once, at
+stage 6. Modes: `--fast` (one approval for goal + tickets; data and design stages only when the data
+model or a part changes), `--auto` (goal and plan gates logged, not asked; customer sign-offs and the
+merge are still asked), `--interactive` (also stop after each ticket).
+
+Why: trip-studio, built with the old flow, took 27 tickets, 193 agents and about 9x the output
+tokens of the same kind of app built with one in-session pass. Most of it went to a fresh builder
+and validator per ticket and per fix round. The data rules and the validator stay on where a
+mistake costs data or money.
 
 Every stage skill can also be used alone: `/pirate-factory:debug`, `:review`, `:lazy`,
 `:delusional`, `:verify`, `:learn`, and so on.
@@ -80,6 +100,8 @@ are capped at 100 lines by a hook.
 | `block_secrets` | every session | blocks reading .env, keys and credentials (Read, Edit, Write, Grep, and shell reads like `cat`, `grep`, `cp`, `< file`) and `git add`/`commit` of them; `.env.example` and `*.pub` pass |
 | `guard_writes` | every session | blocks a CLAUDE.md or AGENTS.md over 100 lines (checked before Write/Edit and after every Bash command) |
 | `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
+| `size_guard` | every session | blocks a whole-file Read or bare `cat` of a text file over 256 KB and says how to read a part (`PIRATE_READ_CAP_KB`, `0` off) |
+| `waste_report` | every session and agent, at stop | names habits that waste context (a file re-read unchanged, a failed command re-run as-is, a search that floods, tests run after docs-only edits); never blocks; logs counts to `.pirate/waste.tsv` during a run |
 | `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max); commands come from the `## Factory` section of the project's CLAUDE.md (`- test:`, `- typecheck:`, plain or in backticks) |
 
 **Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
@@ -123,7 +145,9 @@ Ideas learned from these MIT-licensed works and rewritten in our own words; no t
 Also inspired by AgentKit Engineer (agentkit.best), ideas only, rewritten in our own words:
 resume after compaction, blocking secret files at read time, one status block for every agent's
 report, signed decisions staying signed, automatic briefing of builder and validator,
-the diff cap before merge, edge cases listed per ticket.
+the diff cap before merge, edge cases listed per ticket, review and delegation scaled to risk,
+a plan built in one pass with its unproven assumptions named, run modes (fast, auto, interactive),
+a guard on oversized reads, and a stop-time report of context-wasting habits.
 
 ## Known limits
 - `block_secrets` checks against the session's working directory; `cd other && git add .` in one

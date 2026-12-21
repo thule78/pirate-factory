@@ -131,3 +131,25 @@ class Plugin(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeanRun(unittest.TestCase):
+    """Rules borrowed for speed: risk tiers, modes, one agent per fix, builder method in its own file."""
+
+    def test_chief_has_modes_and_risk_tiers(self):
+        chief = read(os.path.join(SKILLS, "chief", "SKILL.md"))
+        for want in ("--fast", "--auto", "--interactive", "## Risk tiers", "`light`", "`standard`", "`risky`",
+                     "SendMessage"):
+            self.assertIn(want, chief)
+        # the hooks read ticket status from the second column of the state table
+        self.assertRegex(chief, r"\| ticket \| status \(")
+
+    def test_tickets_carry_a_risk_tier(self):
+        self.assertIn("**Risk:**", read(os.path.join(ROOT, "templates", "ticket.md")))
+        self.assertIn("[UNVERIFIED]", read(os.path.join(SKILLS, "plan", "SKILL.md")))
+
+    def test_builder_holds_its_method(self):
+        builder = read(os.path.join(AGENTS, "builder.md"))
+        for want in ("## The loop", "Reuse ladder", "WORKTREE: <path>"):
+            self.assertIn(want, builder)
+        self.assertNotIn("Read those skill files in full", builder)

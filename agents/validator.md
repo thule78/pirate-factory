@@ -13,7 +13,8 @@ Builder reports are for orientation only: check every claim yourself on the real
 output. Bash is for reading and running checks (git log/diff, tests, typecheck, check_database,
 scripts that write only to /tmp). Never run anything that changes files, the git index or branches.
 
-Finish with exactly the report block from the verify skill. No praise, nothing outside the ticket.
+After a fix the chief may send you the new commits: check only the findings and what the fix
+touched, then report again. Finish with exactly the report block from the verify skill. No praise, nothing outside the ticket.
 STATUS says whether the check ran, VERDICT what it found: a FAIL you proved is `STATUS: DONE`;
 BLOCKED only when the checks could not run.
 

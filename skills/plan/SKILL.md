@@ -17,6 +17,8 @@ Write "done" as something that can fail: a command, a test, a number. "Works wel
 - **Decisions**: modules built or changed and their interfaces, schema changes, API shapes.
 - **Testing**: which seams the tests go through (prefer existing, as high as possible, as few as
   possible), which real dependencies (Postgres) the tests use.
+- **Assumptions the plan stands on**: each marked `[UNVERIFIED]` until shown, with what breaks if it
+  is wrong and the first ticket that proves it (a small spike goes first when it could sink the plan).
 - **Out of scope.**
 No file paths or code in the spec; they go stale. A short schema or type sketch is fine when it
 settles a decision better than words.
@@ -26,7 +28,12 @@ One file per ticket from `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md`, in
 `docs/tickets/<slug>/NN-<title>.md`, numbered in build order.
 - **Thin vertical slices**: each cuts all the way through (contract → logic → storage → route →
   test) and can be shown working alone. Never "all models first, then all routes".
-- Fits one fresh builder's context. Too big → split.
+- **Few and whole**: one ticket per working slice the user could see, not per function. A ticket
+  fits one builder's context; too big → split, too small to show alone → merge into its neighbour.
+- **Complexity check**: more than 8 tickets, a ticket touching more than 8 files, or more than 2 new
+  modules needs one line of reason in the spec, or a simpler cut.
+- **Risk tier** per ticket (`light | standard | risky`, chief skill "Risk tiers"), with the reason
+  when it is risky.
 - **Order:** the data-foundation ticket first, then the riskiest unknown, then the rest. Cleanup
   that makes a change easy comes before the change.
 - **Big renames or migrations:** add the new beside the old → move callers in batches → delete the
@@ -45,10 +52,12 @@ can happen in this slice, each as an acceptance criterion with the concrete inpu
 Write the categories you skipped as `Edge cases skipped: <n> <why>` so the validator sees the choice.
 
 ## 4. Reuse scan
-For each ticket, brief a `researcher` with `../lazy/SKILL.md` to fill the ticket's **Reuse** line:
-existing modules, helpers, installed libraries (pyproject) and stdlib that already do part of the
-job. "Nothing found" is a valid answer; a guess is not.
+One pass over all tickets at once, by you, or by one `researcher` with `../lazy/SKILL.md` when the
+repo is large: fill each ticket's **Reuse** line with existing modules, helpers, installed libraries
+(pyproject) and stdlib that already do part of the job. "Nothing found" is a valid answer; a guess
+is not.
 
 ## 5. Review with the user
-Show a numbered list: title, blocked by, what it delivers, reuse found. Ask: right size? real
-dependencies? merge or split? Iterate. This is gate G4.
+Show a numbered list: title, risk tier, blocked by, what it delivers, reuse found, then the
+`[UNVERIFIED]` assumptions. Ask: right size? right tiers? real dependencies? merge or split? Iterate.
+This is gate G4 (in `--fast` it also settles the goal).

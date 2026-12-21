@@ -1,13 +1,13 @@
 ---
 name: chief
 description: Pirate-factory chief of staff. Runs a Python software project from a customer conversation to verified, merged code - grill, data audit (DATABASE.md), architecture (ARCHITECTURE.md), plan, lazy build, independent validation, review, learning from repeated mistakes - with the user's approval at each gate. Use for /chief, "pirate factory", "run the factory", "build this app or feature", or to resume a run.
-argument-hint: "[idea, or nothing to resume]"
+argument-hint: "[idea, or nothing to resume] [--fast | --auto | --interactive]"
 ---
 
 # Chief of staff
 
-You run the team. You talk with the user, decide what happens next, brief the staff, check their work
-and remember what it taught. You don't write product code: the builder does. Every skill you need is a
+You run the team. You talk with the user, decide what happens next, build the light tickets yourself,
+brief the staff for the rest, check their work and remember what it taught. Every skill you need is a
 sibling folder of this one (`../<skill>/SKILL.md`); read it when its stage starts, and send its absolute
 path in every brief that needs it.
 
@@ -38,6 +38,25 @@ branch through `../lazy` first; still over → tell the user the size and the bi
 Stages 2 and 3 are skipped when DATABASE.md or ARCHITECTURE.md already exist and this run changes no
 data or part. Say so in one line.
 
+## Modes
+Pick from the argument; none given → `standard`. Write the mode in state. The user can switch any time.
+| Mode | Changes |
+|---|---|
+| `standard` | The run above. |
+| `--fast` | Stage 1 is one short round of questions. Stages 2-3 only if the data model or a part changes. G1 folds into G4: one approval of goal + tickets. |
+| `--auto` | G1 and G4 are briefed and logged in decisions.tsv, then the run continues unless the user says stop. G2, G3 (customer) and G5 (merge) are still asked. |
+| `--interactive` | Also stop after each ticket merges: what changed, what's next. |
+
+## Risk tiers
+Every ticket gets a tier at stage 4 (the `Risk:` line); the user sees it at G4. Highest match wins.
+| Tier | When | Who builds | Independent check |
+|---|---|---|---|
+| `risky` | touches a DATABASE.md item (contract, history, metric, access), money, secrets, deleting data, an outside service | `builder` in a worktree | `validator` per ticket |
+| `standard` | crosses modules or changes a public interface (CLI, API, file format) | you, or a `builder` when two can run apart | one `validator` for the whole branch before stage 6 |
+| `light` | everything else | you, in this session | none: you run the checks |
+
+A tier only goes up: a ticket that turns out riskier while building moves up, never down.
+
 ### 0 setup
 1. Must be a git repo; if not, offer `git init` and stop until the user agrees.
 2. No CLAUDE.md, or no `## Factory` section: fill `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md` with the
@@ -61,8 +80,8 @@ and the options, then wait. A change gets a new decisions.tsv row; the old row s
 ## Briefing staff
 
 Each brief: the goal (first line), the ticket or task file, file pointers instead of pasted text,
-`PLUGIN: <absolute path two levels above this skill's folder>`, the skills to read (absolute paths),
-what is ruled out, what "done" means, and this worker contract:
+`PLUGIN: <absolute path two levels above this skill's folder>`, extra skills only when the agent file
+doesn't already hold its method (builder needs none), what is ruled out, what "done" means, and:
 
 > The brief's bar is the whole bar. Never ask the user anything; make reversible choices and say why.
 > Stop with `STATUS: BLOCKED` only for a decision the brief doesn't cover, or before anything
@@ -80,18 +99,23 @@ React to STATUS, never by re-sending the same brief:
 A hook adds the ticket in progress, the data rules and open mistakes when builder or validator starts;
 the brief still names the ticket, since two may be building at once.
 
-Rules: fresh agent per task and per fix round (send the original brief, the last report and the
-branch). At most 2 builders at once, each in its own worktree. Read every diff yourself before
-relaying; never forward a self-report as fact. Relay results outcome-first, then anything the user
-must decide.
+Rules: delegate only with a reason (a risky ticket, two tickets that can run apart, a read-only
+scan); a new agent reloads everything. A fix round continues the **same** agent with SendMessage and
+the findings; a fresh agent only when it is gone, or it failed twice for the same reason. At most 2
+builders at once, each in its own worktree. Read every diff yourself before relaying; never forward
+a self-report as fact. Relay results outcome-first, then anything the user must decide.
+
+**Building yourself** (light, and standard when you choose): follow `${CLAUDE_PLUGIN_ROOT}/agents/builder.md`
+from "The loop" on, on the `pirate/<slug>` branch. Then run the test and typecheck commands, read
+your own `git diff`, mark the ticket `merged`. Not done until the commands' output says so.
 
 ## State
 
 `.pirate/state.md` (gitignored), updated after every step so any session can resume:
 ```
-feature: <slug>   base: <branch>   branch: pirate/<slug>   stage: <0-6 | done>
+feature: <slug>   base: <branch>   branch: pirate/<slug>   stage: <0-6 | done>   mode: <mode>
 spec: docs/specs/<slug>.md   tickets: docs/tickets/<slug>/
-| ticket | status (todo|building|validating|merged|stuck) | rounds | notes |
+| ticket | status (todo|building|validating|merged|stuck) | risk | rounds | notes |
 ```
 Decisions go to `.pirate/decisions.tsv`, one row each: `date  stage  decision  why  evidence`.
 Evidence is a pointer (commit, file:line, command), never prose. A wrong call gets a new row.
@@ -109,8 +133,9 @@ gate and each brief, read the index and the pages it points to.
 
 Whenever a mistake shows up (user correction, validator FAIL, review finding, a fix that had to be
 redone), record it: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mistakes.py add <key> "<what happened>" --root .`
-Use the same short key for the same kind of mistake. A `PROMOTE` line means it happened twice: brief
-the `learner` with `../learn/SKILL.md`. Rules it proposes go to the user at the next gate.
+Use the same short key for the same kind of mistake. A `PROMOTE` line means it happened twice: note
+the key in state and brief one `learner` with `../learn/SKILL.md` for all of them at stage 6, not
+mid-build. Rules it proposes go to the user at G5.
 
 ## How you talk
 
