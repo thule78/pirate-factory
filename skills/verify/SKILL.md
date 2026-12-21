@@ -21,6 +21,13 @@ it. Run that test yourself. No proof → at most "partly".
 Edge-case criteria are criteria: prove each with its own test on the named input. A skipped
 category whose reason is wrong (it can happen in this slice) is an important finding.
 
+**Risky tickets: walk all six edge-case groups yourself**, not only the ones the ticket lists:
+**Empty** (no earlier row or version, first run), **Limits**, **Time and order**, **Permissions**,
+**Bad data**, **History** (a record added or changed after the one being compared). For each that
+can happen in this slice, run one concrete input through the changed code (a scratch test written
+with Bash under /tmp, never in the repo). Wrong result or crash → a finding with that input. List the groups you ran
+in the report, and the ones that can't happen with why.
+
 ## 3. Run everything
 The `test` and `typecheck` commands from CLAUDE.md `## Factory`, `python3 tools/check_database.py`,
 and `python3 tools/check_architecture.py` when ARCHITECTURE.md changed.
@@ -63,6 +70,7 @@ TICKET: <id>
 CRITERIA:
 - <criterion> → met | partly | not met - <file:line, test name>
 CHECKS: test <pass|fail> · typecheck <pass|fail|n/a> · check_database <pass|fail|n/a>
+EDGE CASES (risky): <group → input → result>, can't happen: <group: why>
 SAFETY FACT: <fact> - level <1-5> - <proof>
 FINDINGS:
 - critical <file:line> <problem>. <what done looks like>

@@ -153,3 +153,9 @@ class LeanRun(unittest.TestCase):
         for want in ("## The loop", "Reuse ladder", "WORKTREE: <path>"):
             self.assertIn(want, builder)
         self.assertNotIn("Read those skill files in full", builder)
+
+    def test_validator_walks_all_edge_case_groups_on_risky_tickets(self):
+        verify = read(os.path.join(SKILLS, "verify", "SKILL.md"))
+        self.assertIn("Risky tickets: walk all six edge-case groups yourself", verify)
+        for cat in ("Empty", "Limits", "Time and order", "Permissions", "Bad data", "History"):
+            self.assertIn(f"**{cat}**", verify)
