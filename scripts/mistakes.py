@@ -38,12 +38,15 @@ def ledger_path(scope, root):
 
 
 def load(path):
-    rows = []
     try:
         with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()
+            return parse(f.read().splitlines())
     except OSError:
-        return rows
+        return []
+
+
+def parse(lines):
+    rows = []
     for line in lines:
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 5 and cells[0] not in ("key", "") and not set(cells[0]) <= set("-: "):
@@ -74,6 +77,11 @@ def slug(text):
 
 def is_due(row):
     return row[1].isdigit() and int(row[1]) >= 2 and row[2] == "open"
+
+
+def due_rows(rows):
+    """Repeated mistakes with no rule, most frequent first."""
+    return sorted((r for r in rows if is_due(r)), key=lambda r: -int(r[1]))
 
 
 def similar(rows, key):
@@ -178,7 +186,7 @@ def cmd_merge(args):
 
 def cmd_due(args):
     rows = load(ledger_path("project", args.root))
-    due = sorted((r for r in rows if is_due(r)), key=lambda r: -int(r[1]))
+    due = due_rows(rows)
     once = sum(r[2] == "open" for r in rows) - len(due)
     if once:
         print(f"note: {once} open mistakes seen once (mistakes.py list --open). "

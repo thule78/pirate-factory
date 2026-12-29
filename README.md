@@ -115,6 +115,7 @@ are capped at 100 lines by a hook.
 | `size_guard` | every session | blocks a whole-file Read or bare `cat` of a text file over 256 KB and says how to read a part (`PIRATE_READ_CAP_KB`, `0` off) |
 | `waste_report` | every session and agent, at stop | names habits that waste context (a file re-read unchanged, a failed command re-run as-is, a search that floods, tests run after docs-only edits); never blocks; logs counts to `.pirate/waste.tsv` during a run |
 | `edge_gate` | validator only | on a risky ticket, can't finish until its `EDGE CASES` line covers all six edge-case groups (ran, or why it can't happen) and, when `docs/drive.md` exists, a `DROVE` line says what was run in the real app; 2 bounces max |
+| `merge_gate` | every session with a factory run | blocks `git merge` and `gh pr merge` of the feature branch into its base while a repeated mistake has neither a rule nor your deferral, committed on that branch |
 | `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max); commands come from the `## Factory` section of the project's CLAUDE.md (`- test:`, `- typecheck:`, plain or in backticks) |
 
 **Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
@@ -171,6 +172,7 @@ a guard on oversized reads, and a stop-time report of context-wasting habits.
   naming secret files (`.env*`, `*.pem`) is blocked.
 - Read-only agents still have Bash; "no writes through Bash" is enforced by their prompt.
 - `check_database.py` finds tables by SQLAlchemy `__tablename__` only.
-- `mistakes.py due` and `diff_size.py` are run by the chief before the merge question; no hook forces them.
+- `merge_gate` sees merges Claude runs, not the Merge button on GitHub, nor `git pull`, `rebase` or `push` onto the base.
+- `diff_size.py` is run by the chief before the merge question; no hook forces it.
 - The drive map and always-true rules (0.5.0) were tried on copies of trip-studio, not yet in a full run;
   their token cost is not measured.
