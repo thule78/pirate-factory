@@ -28,6 +28,13 @@ can happen in this slice, run one concrete input through the changed code (a scr
 with Bash under /tmp, never in the repo). Wrong result or crash → a finding with that input. List the groups you ran
 in the report, and the ones that can't happen with why.
 
+**Each `Always true` rule** needs a property test you have seen fail. In a full scratch copy under /tmp
+(`pyproject.toml` included, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONPATH` on the copy's own source):
+run it unbroken first, it must pass; then break the rule's guard, it must fail. Still passes →
+important finding. Read its inputs too: awkward variants missing (spacing, accents, encoding), or
+narrowed without a reason → finding, with a concrete input that gets through if you find one. A
+risky ticket with no `Always true` line → name the rule you would have expected.
+
 ## 3. Run everything
 The `test` and `typecheck` commands from CLAUDE.md `## Factory`, `python3 tools/check_database.py`,
 and `python3 tools/check_architecture.py` when ARCHITECTURE.md changed.
@@ -81,6 +88,7 @@ TICKET: <id>
 CRITERIA:
 - <criterion> → met | partly | not met - <file:line, test name>
 CHECKS: test <pass|fail> · typecheck <pass|fail|n/a> · check_database <pass|fail|n/a>
+ALWAYS TRUE (risky): <rule → property test → failed when I broke what>, or none: <why>
 EDGE CASES (risky): <group → input → result>, can't happen: <group: why>
 DROVE: <feature → what you did → what you saw and what changed>, or not needed: <why>
 SAFETY FACT: <fact> - level <1-5> - <proof>

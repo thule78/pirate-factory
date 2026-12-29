@@ -44,6 +44,16 @@ the requirement as literals. Break the behaviour → the test fails; change only
 passes. Mock only the system edge (outside services, time, randomness); a real test database, never
 a mocked session or our own modules.
 
+**Always true** line in the ticket → one Hypothesis property test per rule, through the seam, next to
+the example tests, never instead of them:
+- Build inputs from real values (fixtures, the drive map's sample data), then vary what the rule must
+  survive: spacing, capitals, accents stored apart (NFD), other scripts, URL encoding, punctuation,
+  the words around it. Plain `st.text()` almost never hits the case that matters.
+- Judge the result by a separate, simpler check; never call the code under test to say what is right.
+- `@settings(derandomize=True, deadline=None)`, so the same commit gives the same result.
+- A failure it finds becomes an `@example(...)` before you fix it. Never narrow the inputs to go
+  green: an input that can't happen gets a comment with the reason.
+
 ## Finish
 Every acceptance criterion has a test or a command whose output shows it; `python3
 tools/check_database.py` passes when data changed. The ticket changes how a user reaches or uses a

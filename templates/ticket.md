@@ -12,4 +12,6 @@
 - [ ] <edge case: concrete input → expected result, one per kept category>
 - [ ] check_database.py passes
 
+**Always true (risky):** <a rule that holds for every input, e.g. "a listed supplier name never leaves the system", or none: why>
+
 **Edge cases skipped:** <category number and why it can't happen in this slice, or none>

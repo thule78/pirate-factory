@@ -54,6 +54,12 @@ can happen in this slice, each as an acceptance criterion with the concrete inpu
 6. **History**: "as of" a past day, a late-arriving correction, a row changed after it was read.
 Write the categories you skipped as `Edge cases skipped: <n> <why>` so the validator sees the choice.
 
+**Always true (risky tickets).** Six examples can't cover a rule about *every* input. Write such rules
+on the ticket's `Always true` line: a name that never leaves, nothing lost in a save and re-read, a
+total that never changes, a second run that changes nothing, a role that never sees a field. Most
+often about free text, parsing, money, history or access. `none: <why>` is fine; don't invent one.
+The first such rule adds `hypothesis` as a dev dependency: say so at G4.
+
 ## 4. Reuse scan
 One pass over all tickets at once, by you, or by one `researcher` with `../lazy/SKILL.md` when the
 repo is large: fill each ticket's **Reuse** line with existing modules, helpers, installed libraries
