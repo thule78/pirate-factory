@@ -51,8 +51,9 @@ the example tests, never instead of them:
   the words around it. Plain `st.text()` almost never hits the case that matters.
 - Judge the result by a separate, simpler check; never call the code under test to say what is right.
 - `@settings(derandomize=True, deadline=None)`, so the same commit gives the same result.
-- A failure it finds becomes an `@example(...)` before you fix it. Never narrow the inputs to go
-  green: an input that can't happen gets a comment with the reason.
+- A failure it finds becomes an `@example(...)` before you fix it. Never narrow the inputs
+  just to go green: each one left out gets a comment saying why it can't happen, or where the
+  exception was decided. Not decided anywhere → name it in CONCERNS.
 
 ## Finish
 Every acceptance criterion has a test or a command whose output shows it; `python3
