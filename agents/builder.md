@@ -46,7 +46,8 @@ a mocked session or our own modules.
 
 ## Finish
 Every acceptance criterion has a test or a command whose output shows it; `python3
-tools/check_database.py` passes when data changed. Small green commits: `type(scope): subject`.
+tools/check_database.py` passes when data changed. The ticket changes how a user reaches or uses a
+feature → update its entry in `docs/drive.md` and run those steps once. Small green commits: `type(scope): subject`.
 Edit with Edit/Write, or `perl -pi -e` for a mechanical rename; never `sed -i -E` or `sed -i -r`
 (macOS leaves `file-E` copies). Before each commit `git status --short` shows only intended files;
 stage them by name, never `git add -A`.

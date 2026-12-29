@@ -38,6 +38,9 @@ One file per ticket from `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md`, in
   that makes a change easy comes before the change.
 - **Big renames or migrations:** add the new beside the old → move callers in batches → delete the
   old, each step green.
+- **Drive map:** the first ticket a user could run also creates `docs/drive.md` from
+  `${CLAUDE_PLUGIN_ROOT}/templates/DRIVE.md` (in an existing app without one: the first ticket). Make
+  it an acceptance criterion: its own steps were run once and worked. A pure library needs none.
 - Every acceptance criterion is checkable by a test or a command.
 
 **Edge cases, before any test is written.** For each ticket walk these six and keep the ones that

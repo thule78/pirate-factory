@@ -27,6 +27,8 @@ Tickets form a graph; the **frontier** is every `todo` ticket whose blockers are
 6. All tickets merged and any were `standard` → one `validator` for the whole branch: `BASE` = the base
    branch, every standard ticket's acceptance criteria, `../verify/SKILL.md`. FAIL → fix the findings
    yourself (or the builder that built them), same validator re-checks.
+   Only light tickets → no validator ran, so drive the changed features yourself once
+   (`../verify/SKILL.md` section 4) before stage 6.
 7. Same ticket failing twice for the same reason → brief yourself with `../debug/SKILL.md` section
    "Attack the premise" before another fix round.
 
