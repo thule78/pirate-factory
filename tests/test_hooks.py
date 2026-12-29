@@ -372,6 +372,102 @@ class WasteReport(unittest.TestCase):
             self.assertIn("reread=1", f.read())
 
 
+class MergeGate(unittest.TestCase):
+    ROW = "| {} | {} | {} | 2026-12-29 | what |\n"
+
+    def repo(self, status="open", count=2, state="feature: f   base: main   branch: pirate/f   stage: 6\n"):
+        """main, pirate/f with a ledger, pirate/f-01 for a ticket; main is checked out."""
+        d = git_repo({"a.txt": "a\n", ".gitignore": ".pirate/\n"})
+        self.git(d, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.commit(d)
+        self.git(d, "checkout", "-q", "-b", "pirate/f")
+        os.makedirs(os.path.join(d, "docs"))
+        self.ledger(d, count, status)
+        self.commit(d)
+        self.git(d, "checkout", "-q", "-b", "pirate/f-01")
+        self.git(d, "commit", "-q", "--allow-empty", "-m", "ticket")
+        self.git(d, "checkout", "-q", "main")
+        if state:
+            os.makedirs(os.path.join(d, ".pirate"))
+            with open(os.path.join(d, ".pirate", "state.md"), "w") as f:
+                f.write(state)
+        return d
+
+    def git(self, d, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=d, check=True,
+                       capture_output=True)
+
+    def commit(self, d):
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-q", "-m", "x")
+
+    def ledger(self, d, count, status):
+        with open(os.path.join(d, "docs", "mistakes.md"), "w") as f:
+            f.write(self.ROW.format("same-bug", count, status) + self.ROW.format("other", 1, "open"))
+
+    def call(self, d, command, **env):
+        return run_hook("merge_gate.py", {"tool_name": "Bash", "cwd": d, "tool_input": {"command": command}}, **env)
+
+    def test_merge_into_base_blocked_while_a_mistake_is_due(self):
+        d = self.repo()
+        sha = subprocess.run(["git", "rev-parse", "pirate/f"], cwd=d, capture_output=True, text=True).stdout.strip()
+        for command in ("git merge pirate/f", "git merge --no-ff -m 'merge main' pirate/f", f"git merge {sha}",
+                        f"cd / && git -C {d} merge pirate/f", "git status; FOO=1 git merge --squash pirate/f"):
+            code, _, err = self.call(d, command)
+            self.assertEqual(code, 2, command)
+            self.assertIn("same-bug (2x)", err)
+            self.assertNotIn("other", err)
+
+    def test_checkout_earlier_in_the_command_counts(self):
+        d = self.repo()
+        self.git(d, "checkout", "-q", "pirate/f")
+        for command in ("git checkout main && git merge pirate/f", "git switch - && git merge pirate/f",
+                        "git checkout -b release main\ngit merge pirate/f"):
+            self.assertEqual(self.call(d, command)[0], 2, command)
+        self.git(d, "checkout", "-q", "main")
+        self.assertEqual(self.call(d, "git checkout pirate/f-01 && git merge pirate/f")[0], 0)
+        self.assertEqual(self.call(d, "git checkout a.txt && git merge pirate/f")[0], 2)
+
+    def test_ticket_merges_and_other_commands_pass(self):
+        d = self.repo()
+        self.git(d, "branch", "docs-only", "main")
+        for command in ("git merge docs-only", "git merge --abort", "echo git merge pirate/f",
+                        "git commit -m 'git merge pirate/f'", "git log --merges", "git merge 'unclosed"):
+            self.assertEqual(self.call(d, command)[0], 0, command)
+        self.git(d, "checkout", "-q", "pirate/f")
+        self.assertEqual(self.call(d, "git merge --no-ff pirate/f-01")[0], 0)
+
+    def test_settled_or_no_run_passes_and_only_committed_settling_counts(self):
+        for d in (self.repo("ruled: tests/x.py"), self.repo("deferred: later"), self.repo(count=1), self.repo(state="")):
+            self.assertEqual(self.call(d, "git merge pirate/f")[0], 0)
+        d = self.repo()
+        self.git(d, "checkout", "-q", "pirate/f")
+        self.ledger(d, 2, "deferred: user said later")
+        self.assertEqual(self.call(d, "git checkout main && git merge pirate/f")[0], 2)
+        self.commit(d)
+        self.assertEqual(self.call(d, "git checkout main && git merge pirate/f")[0], 0)
+
+    def test_worktree_without_its_own_state_uses_the_main_checkout(self):
+        d = self.repo()
+        self.git(d, "checkout", "-q", "pirate/f")
+        base = os.path.join(tempfile.mkdtemp(), "base")
+        self.git(d, "worktree", "add", "-q", base, "main")
+        self.assertEqual(self.call(base, "git merge pirate/f")[0], 2)
+
+    def test_pull_request_merge(self):
+        d, bin_dir = self.repo(), tempfile.mkdtemp()
+        gh = os.path.join(bin_dir, "gh")
+        with open(gh, "w") as f:
+            f.write('#!/bin/sh\ncase "$3" in 7) echo pirate/f;; 8) echo docs-only;; *) exit 1;; esac\n')
+        os.chmod(gh, 0o755)
+        path = bin_dir + os.pathsep + os.environ["PATH"]
+        for command, want in (("gh pr merge 7 --squash", 2), ("gh pr merge 8", 0), ("gh pr merge 9", 2),
+                              ("gh pr merge -t 7 8", 0), ("gh pr merge", 0), ("gh pr merge 2>&1 | tail", 0), ("gh pr view 7 --json mergeable", 0)):
+            self.assertEqual(self.call(d, command, PATH=path)[0], want, command)
+        self.git(d, "checkout", "-q", "pirate/f")
+        self.assertEqual(self.call(d, "gh pr merge --merge", PATH=path)[0], 2)
+
+
 class EdgeGate(unittest.TestCase):
     FULL = ("VERDICT: PASS\nTICKET: 15\nEDGE CASES (risky): Empty → trip with no earlier version → changed; "
             "Time and order → same-time versions → newest wins; History → edit after write → changed; "

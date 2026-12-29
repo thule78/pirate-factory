@@ -34,6 +34,7 @@ test-first, lazy), `validator` (proves a ticket works, read-only), `writer` (cus
 Before the G5 question, with the scripts in `${CLAUDE_PLUGIN_ROOT}/scripts/`:
 - `python3 <scripts>/mistakes.py due --root .`: each repeated mistake it lists needs a rule from the
   `learner`, or the user's own decision to wait (`mistakes.py defer <key> "<why>"`). Never defer yourself.
+  Commit `docs/mistakes.md` on the branch: a hook blocks the merge until each is settled there.
 - `python3 <scripts>/diff_size.py <base> --head pirate/<slug>`: over the cap (400 changed lines,
   `PIRATE_DIFF_CAP`, 0 off) → `../lazy` first; still over → name the size and biggest files when asking.
 
@@ -120,8 +121,8 @@ feature: <slug>   base: <branch>   branch: pirate/<slug>   stage: <0-6 | done>  
 spec: docs/specs/<slug>.md   tickets: docs/tickets/<slug>/
 | ticket | status (todo|building|validating|merged|stuck) | risk | rounds | notes |
 ```
-Decisions go to `.pirate/decisions.tsv`, one row each: `date  stage  decision  why  evidence`.
-Evidence is a pointer (commit, file:line, command), never prose. A wrong call gets a new row.
+Decisions go to `.pirate/decisions.tsv`, one row each: `date  stage  decision  why  evidence` (a
+pointer: commit, file:line, command; never prose). A wrong call gets a new row.
 On start: if state exists and stage is not `done`, say which feature and stage you resume, continue.
 After compaction or resume a hook injects the same summary; still read state.md before acting.
 

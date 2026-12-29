@@ -329,14 +329,19 @@ def drop_redirects(args):
     return out
 
 
-data = read_hook_input()
-tool_input = data.get("tool_input") or {}
-if data.get("tool_name") in FILE_TOOLS:
-    check_file_tool(tool_input)
-else:
-    command = tool_input.get("command") or ""
-    cwd = data.get("cwd") or os.getcwd()
-    check_reads(command, cwd)
-    if "git" in command:
-        check_git(command, cwd)
-sys.exit(0)
+def main():
+    data = read_hook_input()
+    tool_input = data.get("tool_input") or {}
+    if data.get("tool_name") in FILE_TOOLS:
+        check_file_tool(tool_input)
+    else:
+        command = tool_input.get("command") or ""
+        cwd = data.get("cwd") or os.getcwd()
+        check_reads(command, cwd)
+        if "git" in command:
+            check_git(command, cwd)
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)
