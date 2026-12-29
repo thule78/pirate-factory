@@ -423,7 +423,10 @@ class EdgeGate(unittest.TestCase):
         with open(os.path.join(session, "s1", "subagents", "agent-v1.jsonl"), "w") as f:
             f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "h",
                     "name": "SubagentHandback", "input": {"message": "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"}}]}}) + "\n")
-        payload = {"agent_type": "pirate-factory:validator", "cwd": self.repo("risky"), "agent_id": "v1",
+        root = self.repo("risky")  # the give-up counter outlives a test run, so the agent id must be new each time
+        os.rename(os.path.join(session, "s1", "subagents", "agent-v1.jsonl"),
+                  os.path.join(session, "s1", "subagents", f"agent-v1{root[-6:]}.jsonl"))
+        payload = {"agent_type": "pirate-factory:validator", "cwd": root, "agent_id": "v1" + root[-6:],
                    "transcript_path": os.path.join(session, "s1.jsonl"), "last_assistant_message": ""}
         self.assertEqual(json.loads(run_hook("edge_gate.py", payload)[1])["decision"], "block")
 
