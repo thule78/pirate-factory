@@ -9,6 +9,7 @@ Read before work: `DATABASE.md` (what the data means, who owns and sees it),
 - paths: src, tests
 - test: pytest -q && python3 tools/check_database.py
 - typecheck: mypy src
+- run: uvicorn app.main:app --port 8001 (how to drive it: `docs/drive.md`)
 
 ## Stack
 Python 3.12+, FastAPI, SQLAlchemy 2, pydantic v2, Postgres, pytest.

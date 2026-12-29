@@ -80,12 +80,24 @@ approach, license, last release, open issues and what they would pull in. The ch
 or **writes our own** with a one-line reason. GPL, AGPL or unlicensed code goes to you first. The
 architecture stage runs the same survey before sketching its two design shapes.
 
+## Proof in the real app
+
+- **Drive map** (`docs/drive.md`): how an agent starts the app on throwaway data, reaches each
+  feature, uses it like a user and sees that it worked. The first ticket a user could run creates it;
+  tickets that change a feature update it. The validator drives the features a ticket touches; on a
+  branch with only light tickets the chief does.
+- **Always-true rules**: a risky ticket names the rules that hold for every input ("a listed supplier
+  name never leaves the system"). The builder tests each with Hypothesis on varied real values; the
+  validator breaks the guard to see the test fail.
+
 ## Learning loop
 
 `scripts/mistakes.py add <key> "<what>"` counts mistakes in `docs/mistakes.md` (per project) and
 `~/.pirate-factory/mistakes.md` (all projects). Twice in one project → the learner makes it a rule,
 preferring structure > types > lint > test > a line of text, and proves the check fails on the real
-past mistake. Seen in two projects → a proposed change to the factory itself. CLAUDE.md and AGENTS.md
+past mistake. A mistake that comes back after its
+rule is open again. Before the merge question, `mistakes.py due` lists every repeated mistake with no
+rule: each gets one, or you defer it. `merge` joins keys with one root cause. Seen in two projects → a proposed change to the factory itself. CLAUDE.md and AGENTS.md
 are capped at 100 lines by a hook.
 
 ## Hooks
@@ -102,7 +114,7 @@ are capped at 100 lines by a hook.
 | `guard_writes` | researcher, validator | blocks all file writes (read-only roles) |
 | `size_guard` | every session | blocks a whole-file Read or bare `cat` of a text file over 256 KB and says how to read a part (`PIRATE_READ_CAP_KB`, `0` off) |
 | `waste_report` | every session and agent, at stop | names habits that waste context (a file re-read unchanged, a failed command re-run as-is, a search that floods, tests run after docs-only edits); never blocks; logs counts to `.pirate/waste.tsv` during a run |
-| `edge_gate` | validator only | on a risky ticket, can't finish until its `EDGE CASES` line covers all six edge-case groups (ran, or why it can't happen); 2 bounces max |
+| `edge_gate` | validator only | on a risky ticket, can't finish until its `EDGE CASES` line covers all six edge-case groups (ran, or why it can't happen) and, when `docs/drive.md` exists, a `DROVE` line says what was run in the real app; 2 bounces max |
 | `stop_gate` | builder only | can't finish while the project's tests or typecheck fail (3 bounces max); commands come from the `## Factory` section of the project's CLAUDE.md (`- test:`, `- typecheck:`, plain or in backticks) |
 
 **Line cap switch:** set `PIRATE_LINE_CAP` in your environment or in Claude Code settings
@@ -132,7 +144,7 @@ claude plugin validate .
 
 Ideas learned from these MIT-licensed works and rewritten in our own words; no text copied:
 - Lauren Tan (@poteto), pstack: delegation, prove-it-works, blast radius, root causes, attack the
-  premise, encode lessons in structure, and "your prompts should feel a little delusional".
+  premise, encode lessons in structure, a feature map for driving the real app, and "your prompts should feel a little delusional".
 - Matt Pocock, skills: grilling rounds, questionnaires, domain language, deep modules, specs and
   tracer-bullet tickets, TDD, diagnosis loop, two-axis review, chief of staff and wiki memory.
 - DietrichGebert, ponytail: the reuse ladder, shortcut comments, never-cut list.
@@ -159,4 +171,6 @@ a guard on oversized reads, and a stop-time report of context-wasting habits.
   naming secret files (`.env*`, `*.pem`) is blocked.
 - Read-only agents still have Bash; "no writes through Bash" is enforced by their prompt.
 - `check_database.py` finds tables by SQLAlchemy `__tablename__` only.
-- Not yet run end to end on a real project.
+- `mistakes.py due` and `diff_size.py` are run by the chief before the merge question; no hook forces them.
+- The drive map and always-true rules (0.5.0) were tried on copies of trip-studio, not yet in a full run;
+  their token cost is not measured.

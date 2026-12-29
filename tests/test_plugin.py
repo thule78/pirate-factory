@@ -159,3 +159,22 @@ class LeanRun(unittest.TestCase):
         self.assertIn("Risky tickets: walk all six edge-case groups yourself", verify)
         for cat in ("Empty", "Limits", "Time and order", "Permissions", "Bad data", "History"):
             self.assertIn(f"**{cat}**", verify)
+
+    def test_drive_map_is_made_used_and_reported(self):
+        self.assertIn("- run:", read(os.path.join(ROOT, "templates", "CLAUDE.md")))
+        for path in ("plan/SKILL.md", "verify/SKILL.md"):
+            self.assertIn("docs/drive.md", read(os.path.join(SKILLS, path)))
+        self.assertIn("docs/drive.md", read(os.path.join(AGENTS, "builder.md")))
+        verify = read(os.path.join(SKILLS, "verify", "SKILL.md"))
+        self.assertIn("\nDROVE:", verify)
+        # build/SKILL.md sends the chief to this section by number
+        self.assertIn("## 4. Drive the real app", verify)
+        self.assertIn("section 4", read(os.path.join(SKILLS, "build", "SKILL.md")))
+
+    def test_always_true_rules_become_property_tests(self):
+        self.assertIn("**Always true (risky):**", read(os.path.join(ROOT, "templates", "ticket.md")))
+        self.assertIn("**Always true (risky tickets).**", read(os.path.join(SKILLS, "plan", "SKILL.md")))
+        builder = read(os.path.join(AGENTS, "builder.md"))
+        for want in ("Hypothesis property test", "derandomize=True"):
+            self.assertIn(want, builder)
+        self.assertIn("\nALWAYS TRUE (risky):", read(os.path.join(SKILLS, "verify", "SKILL.md")))

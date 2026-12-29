@@ -121,10 +121,10 @@ class Mistakes(unittest.TestCase):
         self.home = tempfile.mkdtemp()
         self.env = dict(os.environ, PIRATE_HOME=self.home)
 
-    def run_cli(self, *args):
+    def run_cli(self, *args, code=0):
         p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "mistakes.py"), *args],
                            capture_output=True, text=True, env=self.env)
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.returncode, code, p.stdout + p.stderr)
         return p.stdout
 
     def test_second_time_promotes_project_rule(self):
@@ -135,8 +135,47 @@ class Mistakes(unittest.TestCase):
         self.assertIn("count=2", out)
         self.assertIn("PROMOTE project", out)
         self.run_cli("ruled", "mocked-db", "tests/test_no_db_mocks.py", "--root", proj)
-        self.assertNotIn("PROMOTE project", self.run_cli("add", "mocked-db", "third", "--root", proj))
         self.assertIn("ruled: tests/test_no_db_mocks.py", self.run_cli("list", "--root", proj))
+        self.run_cli("due", "--root", proj)
+
+    def test_mistake_after_its_rule_or_deferral_is_open_again(self):
+        proj = tempfile.mkdtemp()
+        for settle in ("ruled", "defer"):
+            self.run_cli("add", "mocked-db", "again", "--root", proj)
+            self.run_cli("add", "mocked-db", "again", "--root", proj)
+            self.run_cli(settle, "mocked-db", "tests/test_x.py", "--root", proj)
+            self.run_cli("due", "--root", proj)
+            out = self.run_cli("add", "mocked-db", "came back", "--root", proj)
+            self.assertIn("REOPENED", out)
+            self.assertIn("tests/test_x.py", out)
+            self.assertIn("PROMOTE project", out)
+            self.run_cli("due", "--root", proj, code=1)
+
+    def test_due_lists_only_repeated_open_mistakes(self):
+        proj = tempfile.mkdtemp()
+        self.assertIn("ok", self.run_cli("due", "--root", proj))  # no ledger yet
+        self.run_cli("add", "seen-once", "x", "--root", proj)
+        self.assertIn("1 open mistakes seen once", self.run_cli("due", "--root", proj))
+        for _ in range(2):
+            self.run_cli("add", "seen-twice", "y", "--root", proj)
+        out = self.run_cli("due", "--root", proj, code=1)
+        self.assertIn("2x  seen-twice", out)
+        self.assertNotIn("x  seen-once", out)
+
+    def test_new_key_shows_similar_ones_and_merge_adds_up(self):
+        proj = tempfile.mkdtemp()
+        self.run_cli("add", "name-spacing-leaks-outbound", "nbsp", "--root", proj)
+        out = self.run_cli("add", "accent-leaks-outbound", "accent", "--root", proj)
+        self.assertIn("SIMILAR: name-spacing-leaks-outbound", out)
+        self.assertNotIn("SIMILAR", self.run_cli("add", "red-commit", "z", "--root", proj))
+        self.assertIn("count=2, open", self.run_cli(
+            "merge", "accent-leaks-outbound", "name-spacing-leaks-outbound", "--root", proj))
+        out = self.run_cli("due", "--root", proj, code=1)
+        self.assertIn("2x  name-spacing-leaks-outbound", out)
+        for scope in ([], ["--global"]):
+            self.assertNotIn("accent-leaks-outbound", self.run_cli("list", "--root", proj, *scope))
+        self.run_cli("merge", "red-commit", "red-commit", "--root", proj, code=1)
+        self.run_cli("merge", "red-commit", "no-such-key", "--root", proj, code=1)
 
     def test_two_projects_promote_factory_rule(self):
         base = tempfile.mkdtemp()

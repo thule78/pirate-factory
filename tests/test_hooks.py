@@ -397,6 +397,21 @@ class EdgeGate(unittest.TestCase):
         no_line = "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
         self.assertIn("Empty, Limits", json.loads(self.call(root, no_line)[1])["reason"])
 
+    def test_project_with_a_drive_map_needs_a_drove_line(self):
+        root = self.repo("risky")
+        os.makedirs(os.path.join(root, "docs"), exist_ok=True)
+        with open(os.path.join(root, "docs", "drive.md"), "w") as f:
+            f.write("# Driving\n")
+        for line in ("", "DROVE: none\n", "DROVE:\n", "DROVE: not needed:\n", "DROVE: <feature → what>\n"):
+            out = json.loads(self.call(root, line + self.FULL)[1])
+            self.assertIn("no DROVE line", out["reason"], line)
+            self.assertNotIn("EDGE CASES line", out["reason"])
+        both = json.loads(self.call(root, "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n")[1])["reason"]
+        self.assertIn("EDGE CASES line", both)
+        self.assertIn("no DROVE line", both)
+        for line in ("DROVE: rewrite → ran it on JP-01 → sheet has one row\n", "DROVE: not needed: types only\n"):
+            self.assertEqual(self.call(root, line + self.FULL)[1].strip(), "", line)
+
     def test_other_tiers_roles_and_deliberate_stops_pass(self):
         no_line = "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"
         self.assertEqual(self.call(self.repo("standard"), no_line)[1].strip(), "")
@@ -423,7 +438,10 @@ class EdgeGate(unittest.TestCase):
         with open(os.path.join(session, "s1", "subagents", "agent-v1.jsonl"), "w") as f:
             f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "h",
                     "name": "SubagentHandback", "input": {"message": "VERDICT: PASS\nTICKET: 15\nSTATUS: DONE\n"}}]}}) + "\n")
-        payload = {"agent_type": "pirate-factory:validator", "cwd": self.repo("risky"), "agent_id": "v1",
+        root = self.repo("risky")  # the give-up counter outlives a test run, so the agent id must be new each time
+        os.rename(os.path.join(session, "s1", "subagents", "agent-v1.jsonl"),
+                  os.path.join(session, "s1", "subagents", f"agent-v1{root[-6:]}.jsonl"))
+        payload = {"agent_type": "pirate-factory:validator", "cwd": root, "agent_id": "v1" + root[-6:],
                    "transcript_path": os.path.join(session, "s1.jsonl"), "last_assistant_message": ""}
         self.assertEqual(json.loads(run_hook("edge_gate.py", payload)[1])["decision"], "block")
 

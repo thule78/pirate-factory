@@ -8,9 +8,9 @@ five staff agents. Self-contained: it never calls skills from other packs.
 - `agents/`: builder, validator, researcher, writer, learner.
 - `hooks/`: resume_state, brief_staff, block_secrets (read + commit), size_guard, waste_report, edge_gate, guard_writes (read-only roles, 100-line cap,
   `PIRATE_LINE_CAP` env), stop_gate.
-- `scripts/`: check_database.py, check_architecture.py (copied into each project), mistakes.py (ledger),
+- `scripts/`: check_database.py, check_architecture.py (copied into each project), mistakes.py (ledger; `due` before G5),
   diff_size.py (G5 cap, `PIRATE_DIFF_CAP` env).
-- `templates/`: project CLAUDE.md, DATABASE.md, ARCHITECTURE.md, questionnaire, ticket.
+- `templates/`: project CLAUDE.md, DATABASE.md, ARCHITECTURE.md, DRIVE.md (→ `docs/drive.md`), questionnaire, ticket.
 
 ## Check
 `python3 -m unittest discover -s tests` and `claude plugin validate .`

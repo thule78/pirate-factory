@@ -38,6 +38,9 @@ One file per ticket from `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md`, in
   that makes a change easy comes before the change.
 - **Big renames or migrations:** add the new beside the old → move callers in batches → delete the
   old, each step green.
+- **Drive map:** the first ticket a user could run also creates `docs/drive.md` from
+  `${CLAUDE_PLUGIN_ROOT}/templates/DRIVE.md` (in an existing app without one: the first ticket). Make
+  it an acceptance criterion: its own steps were run once and worked. A pure library needs none.
 - Every acceptance criterion is checkable by a test or a command.
 
 **Edge cases, before any test is written.** For each ticket walk these six and keep the ones that
@@ -50,6 +53,12 @@ can happen in this slice, each as an acceptance criterion with the concrete inpu
 5. **Bad data**: wrong type, renamed or extra field, duplicates, a broken reference.
 6. **History**: "as of" a past day, a late-arriving correction, a row changed after it was read.
 Write the categories you skipped as `Edge cases skipped: <n> <why>` so the validator sees the choice.
+
+**Always true (risky tickets).** Six examples can't cover a rule about *every* input. Write such rules
+on the ticket's `Always true` line: a name that never leaves, nothing lost in a save and re-read, a
+total that never changes, a second run that changes nothing, a role that never sees a field. Most
+often about free text, parsing, money, history or access. `none: <why>` is fine; don't invent one.
+The first such rule adds `hypothesis` as a dev dependency: say so at G4.
 
 ## 4. Reuse scan
 One pass over all tickets at once, by you, or by one `researcher` with `../lazy/SKILL.md` when the

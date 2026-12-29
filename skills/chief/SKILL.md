@@ -31,9 +31,11 @@ test-first, lazy), `validator` (proves a ticket works, read-only), `writer` (cus
 | 5 build | `../build`, `../verify` | merged tickets on `pirate/<slug>` | - (stuck tickets come to the user) |
 | 6 review + learn | `../review`, `../learn` | findings fixed, rules proposed | Merge into the base branch? |
 
-Before the G5 question: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/diff_size.py <base> --head
-pirate/<slug>`. Over the cap (400 changed lines, `PIRATE_DIFF_CAP` to change, 0 off) → send the
-branch through `../lazy` first; still over → tell the user the size and the biggest files when asking.
+Before the G5 question, with the scripts in `${CLAUDE_PLUGIN_ROOT}/scripts/`:
+- `python3 <scripts>/mistakes.py due --root .`: each repeated mistake it lists needs a rule from the
+  `learner`, or the user's own decision to wait (`mistakes.py defer <key> "<why>"`). Never defer yourself.
+- `python3 <scripts>/diff_size.py <base> --head pirate/<slug>`: over the cap (400 changed lines,
+  `PIRATE_DIFF_CAP`, 0 off) → `../lazy` first; still over → name the size and biggest files when asking.
 
 Stages 2 and 3 are skipped when DATABASE.md or ARCHITECTURE.md already exist and this run changes no
 data or part. Say so in one line.
@@ -134,7 +136,8 @@ gate and each brief, read the index and the pages it points to.
 
 Whenever a mistake shows up (user correction, validator FAIL, review finding, a fix that had to be
 redone), record it: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mistakes.py add <key> "<what happened>" --root .`
-Use the same short key for the same kind of mistake. A `PROMOTE` line means it happened twice: note
+Name the key after the root cause, not the symptom or ticket, and reuse it: `supplier-name-leaks`, not
+one key per spelling. `SIMILAR` lines show keys to `merge` with. A `PROMOTE` line means it happened twice: note
 the key in state and brief one `learner` with `../learn/SKILL.md` for all of them at stage 6, not
 mid-build. Rules it proposes go to the user at G5.
 
